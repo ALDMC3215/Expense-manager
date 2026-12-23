@@ -41,12 +41,22 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           set -o pipefail
           sdkmanager 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
-          echo no | avdmanager create avd -n A52s_QA -k 'system-images;android-34;google_apis;x86_64' --device pixel_6 --force
-          mkdir -p qa-output
+          # Use one explicit directory for both SDK tools and emulator.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/a52s-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME" qa-output
+          echo no | avdmanager create avd -n A52s_QA -k 'system-images;android-34;google_apis;x86_64' --device pixel_6 --force -p "$ANDROID_AVD_HOME/A52s_QA.avd"
+          avdmanager list avd
+          emulator -list-avds | tee qa-output/avds.txt
+          grep -Fx A52s_QA qa-output/avds.txt
           emulator -avd A52s_QA -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect >qa-output/emulator.log 2>&1 &
-          adb wait-for-device
+          EMU_PID=$!
+          trap 'cat qa-output/emulator.log; kill "$EMU_PID" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
           for i in $(seq 1 120); do
-            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1' ] && break
+            kill -0 "$EMU_PID"
+            [ "$(timeout 15 adb shell getprop sys.boot_completed | tr -d '\r')" = '1' ] && break
             sleep 3
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1'
