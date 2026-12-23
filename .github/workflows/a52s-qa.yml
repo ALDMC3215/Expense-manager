@@ -1,0 +1,76 @@
+name: A52s Android smoke test
+on:
+  push:
+    branches: [qa/a52s-emulator]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.8'
+      - name: Build debug APK and unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AVEN-Expense-Manager-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Boot Android 14 emulator and test launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::Hosted runner does not expose KVM; APK is available but emulator test cannot run."
+            exit 1
+          fi
+          sudo chmod a+rw /dev/kvm
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager 'emulator' 'platform-tools' 'system-images;android-34;google_apis;x86_64'
+          echo no | avdmanager create avd -n A52s_QA -k 'system-images;android-34;google_apis;x86_64' --device pixel_6 --force
+          mkdir -p qa-output
+          emulator -avd A52s_QA -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect >qa-output/emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 120); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1' ] && break
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = '1'
+          # Approximate the A52s 1080 x 2400 display; this is generic Android, not Samsung One UI.
+          adb shell wm size 1080x2400
+          adb shell wm density 420
+          adb shell input keyevent 82
+          adb install app/build/outputs/apk/debug/app-debug.apk
+          adb shell am start -W -n com.hesabketab.app/.MainActivity
+          sleep 4
+          adb shell pidof com.hesabketab.app
+          adb exec-out screencap -p >qa-output/expense-manager-a52s.png
+          adb shell wm size >qa-output/device.txt
+          adb shell wm density >>qa-output/device.txt
+          adb shell getprop ro.build.version.release >>qa-output/device.txt
+          adb logcat -d -s AndroidRuntime:E >qa-output/runtime-errors.txt
+          if grep -q 'FATAL EXCEPTION' qa-output/runtime-errors.txt; then
+            cat qa-output/runtime-errors.txt
+            exit 1
+          fi
+      - name: Upload emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: A52s-emulator-evidence
+          path: qa-output/
+          if-no-files-found: warn
