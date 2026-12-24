@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -28,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,12 +40,7 @@ import com.hesabketab.app.data.model.CategoryEntity
 import com.hesabketab.app.data.model.CurrencyUnit
 import com.hesabketab.app.data.model.TransactionEntity
 import com.hesabketab.app.data.model.TransactionType
-import com.hesabketab.app.ui.theme.DebtOrange
-import com.hesabketab.app.ui.theme.ExpenseRed
-import com.hesabketab.app.ui.theme.IncomeGreen
 import com.hesabketab.app.ui.theme.LocalHesabPalette
-import com.hesabketab.app.ui.theme.ReceivableTeal
-import com.hesabketab.app.ui.theme.TransferBlue
 import com.hesabketab.app.util.Formatters
 import com.hesabketab.app.util.JalaliDate
 
@@ -64,29 +59,31 @@ fun TransactionRow(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
+    val rowShape = remember { RoundedCornerShape(20.dp) }
+    val iconShape = remember { RoundedCornerShape(14.dp) }
 
     val (accentColor, iconVector) = when (transaction.type) {
         TransactionType.EXPENSE -> {
-            val c = category?.let { Color(it.colorHex) } ?: ExpenseRed
+            val c = category?.let { Color(it.colorHex) } ?: palette.expenseColor
             val ic = category?.let { IconMapper.getIcon(it.iconName) } ?: Icons.Rounded.ArrowUpward
             c to ic
         }
         TransactionType.INCOME -> {
-            val c = category?.let { Color(it.colorHex) } ?: IncomeGreen
+            val c = category?.let { Color(it.colorHex) } ?: palette.incomeColor
             val ic = category?.let { IconMapper.getIcon(it.iconName) } ?: Icons.Rounded.ArrowDownward
             c to ic
         }
-        TransactionType.RECEIVABLE -> ReceivableTeal to Icons.Rounded.Handshake
-        TransactionType.DEBT -> DebtOrange to Icons.Rounded.Handshake
-        TransactionType.TRANSFER -> TransferBlue to Icons.Rounded.SwapHoriz
+        TransactionType.RECEIVABLE -> palette.receivableColor to Icons.Rounded.Handshake
+        TransactionType.DEBT -> palette.debtColor to Icons.Rounded.Handshake
+        TransactionType.TRANSFER -> palette.transferColor to Icons.Rounded.SwapHoriz
     }
 
     val amountColor = when (transaction.type) {
-        TransactionType.EXPENSE -> ExpenseRed
-        TransactionType.INCOME -> IncomeGreen
-        TransactionType.RECEIVABLE -> if (transaction.isSettled) palette.textSecondary else ReceivableTeal
-        TransactionType.DEBT -> if (transaction.isSettled) palette.textSecondary else DebtOrange
-        TransactionType.TRANSFER -> TransferBlue
+        TransactionType.EXPENSE -> palette.expenseColor
+        TransactionType.INCOME -> palette.incomeColor
+        TransactionType.RECEIVABLE -> if (transaction.isSettled) palette.textSecondary else palette.receivableColor
+        TransactionType.DEBT -> if (transaction.isSettled) palette.textSecondary else palette.debtColor
+        TransactionType.TRANSFER -> palette.transferColor
     }
 
     val signedAmount = when (transaction.type) {
@@ -95,7 +92,10 @@ fun TransactionRow(
         else -> transaction.amount
     }
 
-    val dateStr = JalaliDate.fromEpochMillis(transaction.timestamp).formatFull(persianDigits)
+    val dateStr = remember(transaction.timestamp, persianDigits) {
+        JalaliDate.fromEpochMillis(transaction.timestamp).formatFull(persianDigits)
+    }
+
     val mainTitle = transaction.title.ifBlank {
         when (transaction.type) {
             TransactionType.TRANSFER -> "انتقال بین حساب"
@@ -109,33 +109,32 @@ fun TransactionRow(
         TransactionType.TRANSFER -> {
             val fromName = account?.name ?: "مبدا"
             val toName = toAccount?.name ?: "مقصد"
-            "$fromName ⬅ $toName • $dateStr"
+            "$fromName ⬅ $toName"
         }
         TransactionType.RECEIVABLE, TransactionType.DEBT -> {
-            val person = transaction.personName.ifBlank { "بدون نام" }
-            "$person • $dateStr"
+            transaction.personName.ifBlank { "بدون نام" }
         }
         else -> {
             val catName = category?.name ?: transaction.type.labelFa
             val accName = account?.name ?: ""
-            if (accName.isNotEmpty()) "$catName • $accName • $dateStr" else "$catName • $dateStr"
+            if (accName.isNotEmpty()) "$catName • $accName" else catName
         }
     }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(rowShape)
             .background(palette.surface)
-            .border(1.dp, palette.cardBorder, RoundedCornerShape(20.dp))
+            .border(1.dp, palette.cardBorder, rowShape)
             .bounceClick(0.97f, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 13.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(iconShape)
                 .background(accentColor.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
@@ -143,7 +142,7 @@ fun TransactionRow(
                 imageVector = iconVector,
                 contentDescription = null,
                 tint = accentColor,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
 
@@ -162,20 +161,20 @@ fun TransactionRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                // Tag pill for Debt/Receivable status or SMS bank source
                 if (transaction.type == TransactionType.RECEIVABLE || transaction.type == TransactionType.DEBT) {
                     val settled = transaction.isSettled
-                    val tagColor = if (settled) IncomeGreen else accentColor
+                    val tagColor = if (settled) palette.incomeColor else accentColor
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = tagColor.copy(alpha = 0.15f)
+                        color = tagColor.copy(alpha = 0.16f)
                     ) {
                         Text(
                             text = if (settled) "تسویه‌شده" else transaction.type.labelFa,
                             style = MaterialTheme.typography.labelMedium,
                             color = tagColor,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 } else if (!transaction.bankName.isNullOrBlank()) {
@@ -184,26 +183,27 @@ fun TransactionRow(
                         color = palette.pastelSky
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Sms,
                                 contentDescription = null,
-                                tint = TransferBlue,
+                                tint = palette.transferColor,
                                 modifier = Modifier.size(11.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
                                 text = transaction.bankName,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TransferBlue
+                                color = palette.transferColor,
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -214,7 +214,7 @@ fun TransactionRow(
         }
 
         if (!transaction.receiptImagePath.isNullOrBlank() && onReceiptClick != null) {
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             ReceiptImageThumbnail(
                 imagePath = transaction.receiptImagePath,
                 size = 38.dp,
@@ -233,16 +233,17 @@ fun TransactionRow(
                     showSign = transaction.type == TransactionType.EXPENSE || transaction.type == TransactionType.INCOME
                 ),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = amountColor
+                fontWeight = FontWeight.ExtraBold,
+                color = amountColor,
+                maxLines = 1
             )
+            Spacer(modifier = Modifier.height(2.dp))
             if (onQuickSettle != null && !transaction.isSettled &&
                 (transaction.type == TransactionType.RECEIVABLE || transaction.type == TransactionType.DEBT)
             ) {
-                Spacer(modifier = Modifier.height(4.dp))
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = IncomeGreen.copy(alpha = 0.16f),
+                    color = palette.incomeColor.copy(alpha = 0.16f),
                     modifier = Modifier.bounceClick(0.92f, onClick = onQuickSettle)
                 ) {
                     Row(
@@ -252,25 +253,32 @@ fun TransactionRow(
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = IncomeGreen,
+                            tint = palette.incomeColor,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "تسویه",
                             style = MaterialTheme.typography.labelMedium,
-                            color = IncomeGreen,
+                            color = palette.incomeColor,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
+            } else {
+                Text(
+                    text = dateStr,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary,
+                    maxLines = 1
+                )
             }
         }
 
         if (onDelete != null) {
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,

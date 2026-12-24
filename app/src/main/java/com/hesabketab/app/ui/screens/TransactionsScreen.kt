@@ -1,6 +1,5 @@
 package com.hesabketab.app.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,8 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -27,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,7 @@ import com.hesabketab.app.util.Formatters
 @Composable
 fun TransactionsScreen(
     state: AccountingUiState,
+    listState: LazyListState = rememberLazyListState(),
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSearchChange: (String) -> Unit,
@@ -55,8 +58,8 @@ fun TransactionsScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val accountMap = state.accounts.associate { it.account.id to it.account }
-    val categoryMap = state.categories.associateBy { it.id }
+    val accountMap = remember(state.accounts) { state.accounts.associate { it.account.id to it.account } }
+    val categoryMap = remember(state.categories) { state.categories.associateBy { it.id } }
 
     Column(
         modifier = modifier
@@ -73,7 +76,6 @@ fun TransactionsScreen(
             Text(
                 text = "فهرست تراکنش‌ها",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
                 color = palette.textPrimary
             )
             Surface(
@@ -82,7 +84,7 @@ fun TransactionsScreen(
                 modifier = Modifier.bounceClick(0.93f, onClick = onOpenSmsInbox)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -130,18 +132,15 @@ fun TransactionsScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = state.filterType == null,
-                onClick = { onFilterTypeChange(null) },
-                label = { Text("همه") }
-            )
-            TransactionType.entries.forEach { t ->
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "all") {
+                FilterChip(
+                    selected = state.filterType == null,
+                    onClick = { onFilterTypeChange(null) },
+                    label = { Text("همه") }
+                )
+            }
+            items(TransactionType.entries, key = { it.name }) { t ->
                 FilterChip(
                     selected = state.filterType == t,
                     onClick = { onFilterTypeChange(if (state.filterType == t) null else t) },
@@ -172,11 +171,16 @@ fun TransactionsScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(bottom = 110.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                items(state.monthlyTransactions, key = { it.id }) { tx ->
+                items(
+                    items = state.monthlyTransactions,
+                    key = { it.id },
+                    contentType = { "tx_row" }
+                ) { tx ->
                     TransactionRow(
                         transaction = tx,
                         category = tx.categoryId?.let { categoryMap[it] },

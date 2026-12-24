@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,16 +68,14 @@ import com.hesabketab.app.ui.components.StripedGradientProgressBar
 import com.hesabketab.app.ui.components.bounceClick
 import com.hesabketab.app.ui.theme.AppFontStyle
 import com.hesabketab.app.ui.theme.AppThemeStyle
-import com.hesabketab.app.ui.theme.ExpenseRed
-import com.hesabketab.app.ui.theme.IncomeGreen
 import com.hesabketab.app.ui.theme.LocalHesabPalette
-import com.hesabketab.app.ui.theme.DebtOrange
 import com.hesabketab.app.ui.viewmodel.AccountingUiState
 import com.hesabketab.app.util.Formatters
 
 @Composable
 fun AccountsSettingsScreen(
     state: AccountingUiState,
+    listState: LazyListState = rememberLazyListState(),
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
@@ -94,7 +93,7 @@ fun AccountsSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    var subTab by remember { mutableIntStateOf(0) } // 0 = حساب‌ها, 1 = بودجه, 2 = ظاهر و بکاپ
+    var subTab by remember { mutableIntStateOf(0) }
 
     var showAccountDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
@@ -102,21 +101,20 @@ fun AccountsSettingsScreen(
     var showBudgetDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "header", contentType = "header") {
             Text(
                 text = "حساب‌ها، بودجه و تنظیمات",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
                 color = palette.textPrimary
             )
         }
 
-        // Pill Switcher matching Photo 2 top bar!
-        item {
+        item(key = "subtabs", contentType = "subtabs") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,7 +147,7 @@ fun AccountsSettingsScreen(
 
         when (subTab) {
             0 -> {
-                item {
+                item(key = "acc_header", contentType = "section_header") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -158,7 +156,6 @@ fun AccountsSettingsScreen(
                         Text(
                             text = "حساب‌ها و کارت‌های بانکی",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
                             color = palette.textPrimary
                         )
                         TextButton(onClick = {
@@ -172,7 +169,7 @@ fun AccountsSettingsScreen(
                     }
                 }
 
-                items(state.accounts, key = { it.account.id }) { item ->
+                items(state.accounts, key = { it.account.id }, contentType = { "acc_row" }) { item ->
                     val accColor = Color(item.account.colorHex)
                     BentoCard(
                         containerColor = palette.surface,
@@ -207,7 +204,6 @@ fun AccountsSettingsScreen(
                                 Text(
                                     text = item.account.name,
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
                                     color = palette.textPrimary
                                 )
                                 if (item.account.cardLast4.isNotBlank()) {
@@ -221,7 +217,7 @@ fun AccountsSettingsScreen(
                             Text(
                                 text = Formatters.formatMoney(item.balance, state.currencyUnit, state.usePersianDigits),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = palette.textPrimary
                             )
                             if (state.accounts.size > 1) {
@@ -237,7 +233,7 @@ fun AccountsSettingsScreen(
                     }
                 }
 
-                item {
+                item(key = "add_cat_btn", contentType = "btn") {
                     OutlinedButton(
                         onClick = { showCategoryDialog = true },
                         shape = RoundedCornerShape(16.dp),
@@ -251,7 +247,7 @@ fun AccountsSettingsScreen(
             }
 
             1 -> {
-                item {
+                item(key = "budget_month", contentType = "month_bar") {
                     MonthSelectorBar(
                         selectedMonth = state.selectedMonth,
                         persianDigits = state.usePersianDigits,
@@ -260,7 +256,7 @@ fun AccountsSettingsScreen(
                     )
                 }
 
-                item {
+                item(key = "budget_add_btn", contentType = "btn") {
                     Button(
                         onClick = { showBudgetDialog = true },
                         shape = RoundedCornerShape(16.dp),
@@ -273,7 +269,7 @@ fun AccountsSettingsScreen(
                 }
 
                 if (state.budgetProgressList.isEmpty()) {
-                    item {
+                    item(key = "budget_empty", contentType = "empty_card") {
                         BentoCard(
                             containerColor = palette.surface,
                             modifier = Modifier.fillMaxWidth()
@@ -299,11 +295,11 @@ fun AccountsSettingsScreen(
                         }
                     }
                 } else {
-                    items(state.budgetProgressList, key = { it.budget.id }) { item ->
+                    items(state.budgetProgressList, key = { it.budget.id }, contentType = { "budget_row" }) { item ->
                         val barColor = when {
-                            item.progress >= 1f -> ExpenseRed
-                            item.progress >= 0.8f -> DebtOrange
-                            else -> IncomeGreen
+                            item.progress >= 1f -> palette.expenseColor
+                            item.progress >= 0.8f -> palette.debtColor
+                            else -> palette.incomeColor
                         }
                         val remaining = item.budget.limitAmount - item.spent
                         val pct = (item.progress * 100).toInt()
@@ -320,7 +316,10 @@ fun AccountsSettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Box(
                                             modifier = Modifier
                                                 .size(36.dp)
@@ -340,7 +339,6 @@ fun AccountsSettingsScreen(
                                             Text(
                                                 text = item.category.name,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
                                                 color = palette.textPrimary
                                             )
                                             Text(
@@ -354,7 +352,7 @@ fun AccountsSettingsScreen(
                                         Text(
                                             text = pctStr,
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
                                             color = barColor
                                         )
                                         IconButton(onClick = { onDeleteBudget(item.budget) }) {
@@ -381,7 +379,7 @@ fun AccountsSettingsScreen(
                                         "فراتر از بودجه: ${Formatters.formatMoney(-remaining, state.currencyUnit, state.usePersianDigits)}"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (remaining >= 0) palette.textSecondary else ExpenseRed
+                                    color = if (remaining >= 0) palette.textSecondary else palette.expenseColor
                                 )
                             }
                         }
@@ -390,8 +388,7 @@ fun AccountsSettingsScreen(
             }
 
             else -> {
-                // Appearance & Custom Persian Fonts
-                item {
+                item(key = "appearance_card", contentType = "settings_card") {
                     BentoCard(
                         containerColor = palette.surface,
                         cornerRadius = 20.dp,
@@ -404,7 +401,6 @@ fun AccountsSettingsScreen(
                             Text(
                                 text = "استایل بصری برنامه",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary
                             )
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -425,7 +421,6 @@ fun AccountsSettingsScreen(
                             Text(
                                 text = "فونت اختصاصی فارسی",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary
                             )
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -446,7 +441,6 @@ fun AccountsSettingsScreen(
                             Text(
                                 text = "واحد پول نمایش",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary
                             )
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -483,8 +477,7 @@ fun AccountsSettingsScreen(
                     }
                 }
 
-                // Export & Backup
-                item {
+                item(key = "backup_card", contentType = "backup_card") {
                     BentoCard(
                         containerColor = palette.surface,
                         cornerRadius = 20.dp,
@@ -497,7 +490,6 @@ fun AccountsSettingsScreen(
                             Text(
                                 text = "خروجی اکسل و پشتیبان‌گیری",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary
                             )
                             Button(
@@ -532,8 +524,6 @@ fun AccountsSettingsScreen(
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(92.dp)) }
     }
 
     if (showAccountDialog) {

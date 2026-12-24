@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,12 +100,14 @@ fun SmsInboxSheet(
         onPermissionResult(granted)
     }
 
-    val filteredSms = state.parsedSmsList.filter { sms ->
-        val imported = sms.sourceKey in state.importedSmsKeys
-        when (filterMode) {
-            1 -> !imported
-            2 -> imported
-            else -> true
+    val filteredSms = remember(state.parsedSmsList, state.importedSmsKeys, filterMode) {
+        state.parsedSmsList.filter { sms ->
+            val imported = sms.sourceKey in state.importedSmsKeys
+            when (filterMode) {
+                1 -> !imported
+                2 -> imported
+                else -> true
+            }
         }
     }
 
@@ -117,6 +120,7 @@ fun SmsInboxSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
+                .imePadding()
                 .padding(horizontal = 16.dp)
         ) {
             // Header
@@ -335,7 +339,11 @@ fun SmsInboxSheet(
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(filteredSms, key = { it.sourceKey }) { sms ->
+                    items(
+                        items = filteredSms,
+                        key = { it.sourceKey },
+                        contentType = { "sms_item" }
+                    ) { sms ->
                         val isImported = sms.sourceKey in state.importedSmsKeys
                         SmsBankItemCard(
                             sms = sms,

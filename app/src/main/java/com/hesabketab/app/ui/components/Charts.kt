@@ -1,16 +1,17 @@
 package com.hesabketab.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,16 +38,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.hesabketab.app.data.model.CurrencyUnit
-import com.hesabketab.app.ui.theme.ExpenseRed
 import com.hesabketab.app.ui.theme.GoldAccent
-import com.hesabketab.app.ui.theme.IncomeGreen
 import com.hesabketab.app.ui.theme.LocalHesabPalette
 import com.hesabketab.app.ui.theme.VioletAccent
 import com.hesabketab.app.ui.viewmodel.CategoryBreakdown
@@ -62,12 +64,10 @@ fun ExpenseDonutChart(
 ) {
     val palette = LocalHesabPalette.current
     var targetSweep by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(breakdown, totalExpense) {
-        targetSweep = 1f
-    }
+    LaunchedEffect(breakdown, totalExpense) { targetSweep = 1f }
     val progress by animateFloatAsState(
         targetValue = targetSweep,
-        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
         label = "donutAnim"
     )
 
@@ -76,7 +76,7 @@ fun ExpenseDonutChart(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(174.dp)) {
-            val strokeWidth = 28.dp.toPx()
+            val strokeWidth = 26.dp.toPx()
             if (breakdown.isEmpty() || totalExpense <= 0L) {
                 drawArc(
                     color = palette.surfaceElevated,
@@ -109,7 +109,7 @@ fun ExpenseDonutChart(
             Text(
                 text = Formatters.formatMoney(totalExpense, currencyUnit, persianDigits),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = palette.textPrimary
             )
         }
@@ -119,6 +119,8 @@ fun ExpenseDonutChart(
 @Composable
 fun SmoothSplineChart(
     trend: List<MonthlyTrendItem>,
+    currencyUnit: CurrencyUnit,
+    persianDigits: Boolean,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
@@ -126,37 +128,68 @@ fun SmoothSplineChart(
     LaunchedEffect(trend) { target = 1f }
     val anim by animateFloatAsState(
         targetValue = target,
-        animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing),
         label = "splineAnim"
     )
+    var selectedIdx by remember { mutableIntStateOf(-1) }
 
-    val maxVal = trend.maxOfOrNull { maxOf(it.income, it.expense) }?.coerceAtLeast(1L) ?: 1L
+    val maxVal = remember(trend) {
+        trend.maxOfOrNull { maxOf(it.income, it.expense) }?.coerceAtLeast(1L) ?: 1L
+    }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LegendDot(color = IncomeGreen, label = "روند واریزی")
-            LegendDot(color = ExpenseRed, label = "روند خرج")
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LegendDot(color = palette.incomeColor, label = "روند واریزی")
+                LegendDot(color = palette.expenseColor, label = "روند خرج")
+            }
+            AnimatedVisibility(visible = selectedIdx in trend.indices) {
+                if (selectedIdx in trend.indices) {
+                    val m = trend[selectedIdx]
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = palette.surfaceElevated
+                    ) {
+                        Text(
+                            text = "${m.monthLabel}: +${Formatters.formatNumber(m.income * currencyUnit.multiplier, persianDigits)} / −${Formatters.formatNumber(m.expense * currencyUnit.multiplier, persianDigits)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(145.dp)
+                .pointerInput(trend) {
+                    detectTapGestures { offset ->
+                        if (trend.isNotEmpty()) {
+                            val idx = ((offset.x / size.width) * trend.size).toInt().coerceIn(0, trend.lastIndex)
+                            selectedIdx = if (selectedIdx == idx) -1 else idx
+                        }
+                    }
+                }
         ) {
-            val gridColor = palette.cardBorder.copy(alpha = 0.7f)
+            val gridColor = palette.cardBorder.copy(alpha = 0.8f)
             repeat(4) { i ->
                 val y = size.height * (i / 3f)
                 drawLine(
                     color = gridColor,
                     start = Offset(0f, y),
                     end = Offset(size.width, y),
-                    strokeWidth = 1.dp.toPx()
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = dashEffect
                 )
             }
 
@@ -171,6 +204,16 @@ fun SmoothSplineChart(
                         val y = size.height - (ratio * anim * (size.height - 20.dp.toPx())) - 8.dp.toPx()
                         Offset(padX + idx * stepX, y)
                     }
+                }
+
+                if (selectedIdx in trend.indices) {
+                    val x = padX + selectedIdx * stepX
+                    drawLine(
+                        color = palette.primaryAccent.copy(alpha = 0.4f),
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1.5.dp.toPx()
+                    )
                 }
 
                 fun drawSpline(pts: List<Offset>, lineColor: Color) {
@@ -199,26 +242,28 @@ fun SmoothSplineChart(
                     drawPath(
                         path = path,
                         color = lineColor,
-                        style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    pts.forEach { pt ->
-                        drawCircle(color = palette.surface, radius = 5.dp.toPx(), center = pt)
-                        drawCircle(color = lineColor, radius = 3.2.dp.toPx(), center = pt)
+                    pts.forEachIndexed { idx, pt ->
+                        val r = if (idx == selectedIdx) 6.5.dp.toPx() else 4.8.dp.toPx()
+                        drawCircle(color = palette.surface, radius = r, center = pt)
+                        drawCircle(color = lineColor, radius = r - 1.6.dp.toPx(), center = pt)
                     }
                 }
 
-                drawSpline(buildPoints { it.income }, IncomeGreen)
-                drawSpline(buildPoints { it.expense }, ExpenseRed)
+                drawSpline(buildPoints { it.income }, palette.incomeColor)
+                drawSpline(buildPoints { it.expense }, palette.expenseColor)
             }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
-            trend.forEach { item ->
+            trend.forEachIndexed { idx, item ->
                 Text(
                     text = item.monthLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
+                    fontWeight = if (idx == selectedIdx) FontWeight.Bold else FontWeight.Medium,
+                    color = if (idx == selectedIdx) palette.primaryAccent else palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                     maxLines = 1
@@ -231,6 +276,7 @@ fun SmoothSplineChart(
 @Composable
 fun MultiColorCapsuleBarChart(
     trend: List<MonthlyTrendItem>,
+    currencyUnit: CurrencyUnit,
     persianDigits: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -239,21 +285,23 @@ fun MultiColorCapsuleBarChart(
     LaunchedEffect(trend) { target = 1f }
     val anim by animateFloatAsState(
         targetValue = target,
-        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
         label = "barAnim"
     )
+    var selectedIdx by remember { mutableIntStateOf(-1) }
 
-    // Colors directly inspired by Datara Photo 2 capsule bar chart
-    val barColors = listOf(
-        Color(0xFF475569).copy(alpha = 0.45f),
-        ExpenseRed,
-        GoldAccent,
-        IncomeGreen,
-        VioletAccent,
-        Color(0xFF3B82F6)
-    )
+    val barColors = remember(palette) {
+        listOf(
+            Color(0xFF64748B),
+            palette.expenseColor,
+            GoldAccent,
+            palette.incomeColor,
+            VioletAccent,
+            palette.transferColor
+        )
+    }
 
-    val maxExpense = trend.maxOfOrNull { it.expense }?.coerceAtLeast(1L) ?: 1L
+    val maxExpense = remember(trend) { trend.maxOfOrNull { it.expense }?.coerceAtLeast(1L) ?: 1L }
     val lastVal = trend.lastOrNull()?.expense ?: 0L
     val prevVal = trend.getOrNull(trend.size - 2)?.expense ?: 0L
     val deltaPct = if (prevVal > 0L) (((lastVal - prevVal).toFloat() / prevVal) * 100f).toInt() else 0
@@ -270,18 +318,33 @@ fun MultiColorCapsuleBarChart(
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary
             )
-            if (prevVal > 0L) {
-                val sign = if (deltaPct >= 0) "+" else ""
-                val badgeStr = "$sign$deltaPct%"
+            if (selectedIdx in trend.indices) {
+                val m = trend[selectedIdx]
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = (if (deltaPct <= 0) IncomeGreen else ExpenseRed).copy(alpha = 0.16f)
+                    color = palette.primaryAccent.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "${m.monthLabel}: ${Formatters.formatMoney(m.expense, currencyUnit, persianDigits)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primaryAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            } else if (prevVal > 0L) {
+                val sign = if (deltaPct >= 0) "+" else ""
+                val badgeStr = "$sign$deltaPct%"
+                val badgeColor = if (deltaPct <= 0) palette.incomeColor else palette.expenseColor
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = badgeColor.copy(alpha = 0.16f)
                 ) {
                     Text(
                         text = if (persianDigits) Formatters.toPersianDigits(badgeStr) else badgeStr,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (deltaPct <= 0) IncomeGreen else ExpenseRed,
+                        color = badgeColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -294,40 +357,50 @@ fun MultiColorCapsuleBarChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(140.dp)
+                .pointerInput(trend) {
+                    detectTapGestures { offset ->
+                        if (trend.isNotEmpty()) {
+                            val idx = ((offset.x / size.width) * trend.size).toInt().coerceIn(0, trend.lastIndex)
+                            selectedIdx = if (selectedIdx == idx) -1 else idx
+                        }
+                    }
+                }
         ) {
             val count = trend.size.coerceAtLeast(1)
             val slotW = size.width / count
             val barW = (slotW * 0.56f).coerceAtMost(32.dp.toPx())
+            val radius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
 
             trend.forEachIndexed { idx, item ->
                 val x = slotW * idx + (slotW - barW) / 2f
-                // Background track capsule
                 drawRoundRect(
                     color = palette.surfaceElevated,
                     topLeft = Offset(x, 0f),
                     size = Size(barW, size.height),
-                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                    cornerRadius = radius
                 )
 
                 val ratio = (item.expense.toFloat() / maxExpense.toFloat()).coerceIn(0f, 1f)
                 val barH = (ratio * anim * size.height).coerceAtLeast(if (item.expense > 0) 14.dp.toPx() else 6.dp.toPx())
                 val color = barColors[idx % barColors.size]
+                val alpha = if (selectedIdx == -1 || selectedIdx == idx) 1f else 0.45f
                 drawRoundRect(
-                    color = if (item.expense > 0) color else color.copy(alpha = 0.25f),
+                    color = (if (item.expense > 0) color else color.copy(alpha = 0.25f)).copy(alpha = alpha),
                     topLeft = Offset(x, size.height - barH),
                     size = Size(barW, barH),
-                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                    cornerRadius = radius
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
-            trend.forEach { item ->
+            trend.forEachIndexed { idx, item ->
                 Text(
                     text = item.monthLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
+                    fontWeight = if (idx == selectedIdx) FontWeight.Bold else FontWeight.Medium,
+                    color = if (idx == selectedIdx) palette.primaryAccent else palette.textSecondary,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                     maxLines = 1
@@ -345,7 +418,6 @@ fun SpendingHealthGauge(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    // Ratio of expense to income: 0.0 (super healthy savings) -> 1.0+ (overspending)
     val rawRatio = when {
         monthlyIncome <= 0L && monthlyExpense > 0L -> 1f
         monthlyIncome <= 0L -> 0.15f
@@ -354,7 +426,7 @@ fun SpendingHealthGauge(
 
     val animRatio by animateFloatAsState(
         targetValue = rawRatio.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing),
         label = "gaugeNeedle"
     )
 
@@ -366,9 +438,9 @@ fun SpendingHealthGauge(
         else -> "هزینه بیشتر از درآمد ماه!"
     }
     val statusColor = when {
-        rawRatio <= 0.55f -> IncomeGreen
+        rawRatio <= 0.55f -> palette.incomeColor
         rawRatio <= 0.85f -> GoldAccent
-        else -> ExpenseRed
+        else -> palette.expenseColor
     }
 
     Column(
@@ -383,13 +455,13 @@ fun SpendingHealthGauge(
         ) {
             Canvas(modifier = Modifier.size(width = 230.dp, height = 136.dp)) {
                 val strokeW = 28.dp.toPx()
-                val arcSize = Size(size.width - strokeW, (size.width - strokeW))
+                val arcSize = Size(size.width - strokeW, size.width - strokeW)
                 val topLeft = Offset(strokeW / 2f, size.height - arcSize.height / 2f - 8.dp.toPx())
 
                 val segments = listOf(
-                    IncomeGreen,
+                    palette.incomeColor,
                     GoldAccent,
-                    ExpenseRed,
+                    palette.expenseColor,
                     VioletAccent
                 )
                 val gap = 4f
@@ -406,7 +478,6 @@ fun SpendingHealthGauge(
                     )
                 }
 
-                // Animated needle pivoting at bottom-center of arc
                 val pivot = Offset(
                     topLeft.x + arcSize.width / 2f,
                     topLeft.y + arcSize.height / 2f

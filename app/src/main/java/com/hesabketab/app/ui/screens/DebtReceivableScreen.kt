@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,17 +51,14 @@ import com.hesabketab.app.data.model.TransactionType
 import com.hesabketab.app.ui.components.AnimatedMoneyText
 import com.hesabketab.app.ui.components.BentoCard
 import com.hesabketab.app.ui.components.TransactionRow
-import com.hesabketab.app.ui.components.bounceClick
-import com.hesabketab.app.ui.theme.DebtOrange
-import com.hesabketab.app.ui.theme.IncomeGreen
 import com.hesabketab.app.ui.theme.LocalHesabPalette
-import com.hesabketab.app.ui.theme.ReceivableTeal
 import com.hesabketab.app.ui.viewmodel.AccountingUiState
 import com.hesabketab.app.util.Formatters
 
 @Composable
 fun DebtReceivableScreen(
     state: AccountingUiState,
+    listState: LazyListState = rememberLazyListState(),
     onAddReceivable: () -> Unit,
     onAddDebt: () -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
@@ -70,27 +68,37 @@ fun DebtReceivableScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val accountMap = state.accounts.associate { it.account.id to it.account }
-    val categoryMap = state.categories.associateBy { it.id }
+    val accountMap = remember(state.accounts) { state.accounts.associate { it.account.id to it.account } }
+    val categoryMap = remember(state.categories) { state.categories.associateBy { it.id } }
 
-    var statusFilter by remember { mutableIntStateOf(0) } // 0 = Open, 1 = Settled, 2 = All
+    var statusFilter by remember { mutableIntStateOf(0) }
     var settlingTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    val filtered = state.debtAndReceivableTransactions.filter { tx ->
-        when (statusFilter) {
-            0 -> !tx.isSettled
-            1 -> tx.isSettled
-            else -> true
+    val filtered = remember(state.debtAndReceivableTransactions, statusFilter) {
+        state.debtAndReceivableTransactions.filter { tx ->
+            when (statusFilter) {
+                0 -> !tx.isSettled
+                1 -> tx.isSettled
+                else -> true
+            }
         }
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Summary Bento Cards
-        item {
+        item(key = "header", contentType = "header") {
+            Text(
+                text = "طلب و بدهی‌ها",
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary
+            )
+        }
+
+        item(key = "summary_cards", contentType = "summary") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -111,7 +119,7 @@ fun DebtReceivableScreen(
                             currencyUnit = state.currencyUnit,
                             persianDigits = state.usePersianDigits,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = ReceivableTeal
+                            color = palette.receivableColor
                         )
                     }
                 }
@@ -131,15 +139,14 @@ fun DebtReceivableScreen(
                             currencyUnit = state.currencyUnit,
                             persianDigits = state.usePersianDigits,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = DebtOrange
+                            color = palette.debtColor
                         )
                     }
                 }
             }
         }
 
-        // Click-First Quick Add Buttons
-        item {
+        item(key = "actions", contentType = "actions") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -147,7 +154,7 @@ fun DebtReceivableScreen(
                 Button(
                     onClick = onAddReceivable,
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ReceivableTeal),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.receivableColor),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -157,7 +164,7 @@ fun DebtReceivableScreen(
                 Button(
                     onClick = onAddDebt,
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = DebtOrange),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.debtColor),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -167,8 +174,7 @@ fun DebtReceivableScreen(
             }
         }
 
-        // Filter Pills
-        item {
+        item(key = "filters", contentType = "filters") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = statusFilter == 0,
@@ -189,7 +195,7 @@ fun DebtReceivableScreen(
         }
 
         if (filtered.isEmpty()) {
-            item {
+            item(key = "empty_debt", contentType = "empty_card") {
                 BentoCard(
                     containerColor = palette.surface,
                     modifier = Modifier.fillMaxWidth()
@@ -218,7 +224,6 @@ fun DebtReceivableScreen(
                         Text(
                             text = "موردی در این بخش ثبت نشده است",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
                             color = palette.textPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -231,7 +236,11 @@ fun DebtReceivableScreen(
                 }
             }
         } else {
-            items(filtered, key = { it.id }) { tx ->
+            items(
+                items = filtered,
+                key = { it.id },
+                contentType = { "tx_row" }
+            ) { tx ->
                 TransactionRow(
                     transaction = tx,
                     category = tx.categoryId?.let { categoryMap[it] },
@@ -248,14 +257,10 @@ fun DebtReceivableScreen(
                 )
             }
         }
-
-        item { Spacer(modifier = Modifier.height(92.dp)) }
     }
 
     settlingTx?.let { tx ->
-        var selectedAccId by remember(tx.id) {
-            mutableLongStateOf(tx.accountId)
-        }
+        var selectedAccId by remember(tx.id) { mutableLongStateOf(tx.accountId) }
         var recordCashFlow by remember(tx.id) { mutableStateOf(true) }
 
         AlertDialog(
@@ -263,7 +268,7 @@ fun DebtReceivableScreen(
             containerColor = palette.surface,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = IncomeGreen)
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = palette.incomeColor)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (tx.type == TransactionType.RECEIVABLE) "وصول و تسویه طلب" else "پرداخت و تسویه بدهی",
@@ -276,7 +281,6 @@ fun DebtReceivableScreen(
                     Text(
                         text = "مبلغ: ${Formatters.formatMoney(tx.amount, state.currencyUnit, state.usePersianDigits)}",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Row(
@@ -319,7 +323,7 @@ fun DebtReceivableScreen(
                     onSettle(tx, if (recordCashFlow) selectedAccId else null, recordCashFlow)
                     settlingTx = null
                 }) {
-                    Text("ثبت تسویه ✓", color = IncomeGreen, fontWeight = FontWeight.Bold)
+                    Text("ثبت تسویه ✓", color = palette.incomeColor, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

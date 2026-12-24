@@ -2,6 +2,7 @@ package com.hesabketab.app.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,9 +13,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,6 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,9 +55,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,7 +91,7 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 fun Modifier.bounceClick(
-    scaleDown: Float = 0.95f,
+    scaleDown: Float = 0.96f,
     onClick: () -> Unit
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
@@ -98,7 +99,7 @@ fun Modifier.bounceClick(
     val scale by animateFloatAsState(
         targetValue = if (isPressed) scaleDown else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "bounce"
@@ -110,7 +111,7 @@ fun Modifier.bounceClick(
         }
         .clickable(
             interactionSource = interactionSource,
-            indication = null,
+            indication = ripple(bounded = true),
             onClick = onClick
         )
 }
@@ -123,11 +124,12 @@ fun AnimatedMoneyText(
     style: TextStyle,
     color: Color,
     showSign: Boolean = false,
+    maxLines: Int = 1,
     modifier: Modifier = Modifier
 ) {
     val animatedVal by animateFloatAsState(
         targetValue = targetAmountInToman.toFloat(),
-        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "moneyRoll"
     )
     Text(
@@ -139,6 +141,7 @@ fun AnimatedMoneyText(
         ),
         style = style,
         color = color,
+        maxLines = maxLines,
         modifier = modifier
     )
 }
@@ -148,18 +151,31 @@ fun BentoCard(
     modifier: Modifier = Modifier,
     containerColor: Color? = null,
     cornerRadius: Dp = 22.dp,
+    elevatedGlow: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalHesabPalette.current
     val bg = containerColor ?: palette.surface
-    val mod = modifier
-        .clip(RoundedCornerShape(cornerRadius))
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val borderBrush = remember(elevatedGlow, palette.cardBorder, palette.cardHighlightBorder) {
+        if (elevatedGlow) {
+            Brush.verticalGradient(listOf(palette.cardHighlightBorder, palette.cardBorder))
+        } else {
+            null
+        }
+    }
+
+    val baseMod = modifier
+        .clip(shape)
         .background(bg)
-        .border(1.dp, palette.cardBorder, RoundedCornerShape(cornerRadius))
+        .let {
+            if (borderBrush != null) it.border(1.dp, borderBrush, shape)
+            else it.border(1.dp, palette.cardBorder, shape)
+        }
         .let { if (onClick != null) it.bounceClick(onClick = onClick) else it }
 
-    Box(modifier = mod, content = content)
+    Box(modifier = baseMod, content = content)
 }
 
 @Composable
@@ -172,41 +188,45 @@ fun HeroPatternTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val shape = remember { RoundedCornerShape(24.dp) }
     Box(
         modifier = modifier
-            .height(126.dp)
+            .height(122.dp)
             .shadow(
-                elevation = 10.dp,
-                shape = RoundedCornerShape(24.dp),
-                ambientColor = endColor.copy(alpha = 0.35f),
-                spotColor = endColor.copy(alpha = 0.35f)
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = endColor.copy(alpha = 0.28f),
+                spotColor = endColor.copy(alpha = 0.28f)
             )
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(startColor, endColor)))
-            .bounceClick(0.94f, onClick = onClick)
+            .clip(shape)
+            .drawWithCache {
+                val grad = Brush.linearGradient(listOf(startColor, endColor))
+                val lineColor = Color.White.copy(alpha = 0.14f)
+                val circleColor = Color.White.copy(alpha = 0.11f)
+                val stroke = 1.8.dp.toPx()
+                onDrawBehind {
+                    drawRect(brush = grad)
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(size.width * 0.22f, 0f),
+                        end = Offset(size.width * 0.85f, size.height),
+                        strokeWidth = stroke
+                    )
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(0f, size.height * 0.65f),
+                        end = Offset(size.width, size.height * 0.18f),
+                        strokeWidth = stroke
+                    )
+                    drawCircle(
+                        color = circleColor,
+                        radius = size.height * 0.44f,
+                        center = Offset(size.width * 0.08f, size.height * 0.92f)
+                    )
+                }
+            }
+            .bounceClick(0.95f, onClick = onClick)
     ) {
-        // Subtle geometric lines matching Photo 1 hero cards
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val lineColor = Color.White.copy(alpha = 0.14f)
-            drawLine(
-                color = lineColor,
-                start = Offset(size.width * 0.25f, 0f),
-                end = Offset(size.width * 0.85f, size.height),
-                strokeWidth = 2.dp.toPx()
-            )
-            drawLine(
-                color = lineColor,
-                start = Offset(0f, size.height * 0.65f),
-                end = Offset(size.width, size.height * 0.2f),
-                strokeWidth = 2.dp.toPx()
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.10f),
-                radius = size.height * 0.45f,
-                center = Offset(size.width * 0.1f, size.height * 0.9f)
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -217,7 +237,7 @@ fun HeroPatternTile(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.26f)),
+                    .background(Color.White.copy(alpha = 0.24f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -231,13 +251,15 @@ fun HeroPatternTile(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.88f)
+                    color = Color.White.copy(alpha = 0.92f),
+                    maxLines = 1
                 )
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
+                    color = Color.White,
+                    maxLines = 1
                 )
             }
         }
@@ -248,171 +270,158 @@ fun HeroPatternTile(
 fun StripedGradientProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    height: Dp = 14.dp,
+    height: Dp = 12.dp,
     startColor: Color = VioletAccent,
     endColor: Color = GoldAccent
 ) {
     val palette = LocalHesabPalette.current
     val animProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
         label = "stripedProgress"
     )
-    val infinite = rememberInfiniteTransition(label = "stripes")
-    val phase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "stripePhase"
-    )
 
-    Canvas(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(CircleShape)
             .background(palette.surfaceElevated)
-    ) {
-        val fillWidth = size.width * animProgress
-        if (fillWidth > 0f) {
-            val fillPath = Path().apply {
-                addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
-                        left = 0f,
-                        top = 0f,
-                        right = fillWidth,
-                        bottom = size.height,
-                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
-                    )
-                )
-            }
-            drawPath(
-                path = fillPath,
-                brush = Brush.horizontalGradient(listOf(startColor, endColor))
-            )
-            clipPath(fillPath) {
-                val step = 14.dp.toPx()
-                val offset = phase * (step / 28f)
-                var x = -size.height + offset
-                while (x < fillWidth + size.height) {
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.24f),
-                        start = Offset(x, size.height),
-                        end = Offset(x + size.height * 0.8f, 0f),
-                        strokeWidth = 4.dp.toPx()
-                    )
-                    x += step
+            .drawWithCache {
+                val fillBrush = Brush.horizontalGradient(listOf(startColor, endColor))
+                val stripeColor = Color.White.copy(alpha = 0.22f)
+                val step = 12.dp.toPx()
+                val stripeStroke = 3.5.dp.toPx()
+                val radius = size.height / 2f
+                val fillPath = Path()
+                onDrawBehind {
+                    val fillWidth = size.width * animProgress
+                    if (fillWidth > 0f) {
+                        fillPath.reset()
+                        fillPath.addRoundRect(
+                            RoundRect(
+                                left = 0f,
+                                top = 0f,
+                                right = fillWidth,
+                                bottom = size.height,
+                                cornerRadius = CornerRadius(radius, radius)
+                            )
+                        )
+                        drawPath(path = fillPath, brush = fillBrush)
+                        clipPath(fillPath) {
+                            var x = -size.height
+                            while (x < fillWidth + size.height) {
+                                drawLine(
+                                    color = stripeColor,
+                                    start = Offset(x, size.height),
+                                    end = Offset(x + size.height * 0.85f, 0f),
+                                    strokeWidth = stripeStroke
+                                )
+                                x += step
+                            }
+                        }
+                    }
                 }
             }
-        }
-    }
+    )
 }
 
 @Composable
 fun Wallet3DIllustration(modifier: Modifier = Modifier) {
     val infinite = rememberInfiniteTransition(label = "wallet3d")
     val floatY by infinite.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
+        initialValue = -3f,
+        targetValue = 3f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
+            animation = tween(2400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "floatY"
     )
-    val glowAlpha by infinite.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glow"
+
+    Box(
+        modifier = modifier
+            .size(96.dp)
+            .graphicsLayer { translationY = floatY.dp.toPx() }
+            .drawWithCache {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val glowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFF9F1C).copy(alpha = 0.45f),
+                        Color(0xFF8B5CF6).copy(alpha = 0.22f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = size.width * 0.58f
+                )
+                val purpleCardBrush = Brush.linearGradient(
+                    listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))
+                )
+                val coralCardBrush = Brush.linearGradient(
+                    listOf(Color(0xFFFF7849), Color(0xFFFF4D6D))
+                )
+                val walletBodyBrush = Brush.linearGradient(
+                    listOf(Color(0xFFFDE047), Color(0xFFF59E0B), Color(0xFFEA580C))
+                )
+                val cardSize = Size(48.dp.toPx(), 32.dp.toPx())
+                val bodySize = Size(68.dp.toPx(), 45.dp.toPx())
+                val claspSize = Size(30.dp.toPx(), 18.dp.toPx())
+
+                onDrawBehind {
+                    drawCircle(brush = glowBrush, radius = size.width * 0.58f, center = Offset(cx, cy))
+                    rotate(degrees = -12f, pivot = Offset(cx, cy)) {
+                        drawRoundRect(
+                            brush = purpleCardBrush,
+                            topLeft = Offset(cx - 26.dp.toPx(), cy - 32.dp.toPx()),
+                            size = cardSize,
+                            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                        )
+                    }
+                    rotate(degrees = 7f, pivot = Offset(cx, cy)) {
+                        drawRoundRect(
+                            brush = coralCardBrush,
+                            topLeft = Offset(cx - 18.dp.toPx(), cy - 28.dp.toPx()),
+                            size = cardSize,
+                            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+                        )
+                    }
+                    drawRoundRect(
+                        brush = walletBodyBrush,
+                        topLeft = Offset(cx - 34.dp.toPx(), cy - 15.dp.toPx()),
+                        size = bodySize,
+                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                    )
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.28f),
+                        topLeft = Offset(cx - 30.dp.toPx(), cy - 12.dp.toPx()),
+                        size = Size(60.dp.toPx(), 6.dp.toPx()),
+                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                    )
+                    drawRoundRect(
+                        brush = purpleCardBrush,
+                        topLeft = Offset(cx + 8.dp.toPx(), cy - 1.dp.toPx()),
+                        size = claspSize,
+                        cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color(0xFFFDE047),
+                        radius = 4.dp.toPx(),
+                        center = Offset(cx + 17.dp.toPx(), cy + 8.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color(0xFFFDE047),
+                        radius = 2.2.dp.toPx(),
+                        center = Offset(cx - 38.dp.toPx(), cy - 22.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color(0xFFA78BFA),
+                        radius = 2.dp.toPx(),
+                        center = Offset(cx + 36.dp.toPx(), cy - 24.dp.toPx())
+                    )
+                }
+            }
     )
-
-    Canvas(modifier = modifier.size(104.dp)) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f + floatY.dp.toPx()
-
-        // Ambient glow behind wallet (like Datara Photo 2)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFFF9F1C).copy(alpha = glowAlpha),
-                    Color(0xFF8B5CF6).copy(alpha = glowAlpha * 0.45f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = size.width * 0.62f
-            ),
-            radius = size.width * 0.62f,
-            center = Offset(cx, cy)
-        )
-
-        // Back card peeking out of wallet (purple & coral)
-        rotate(degrees = -12f, pivot = Offset(cx, cy)) {
-            drawRoundRect(
-                brush = Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))),
-                topLeft = Offset(cx - 28.dp.toPx(), cy - 34.dp.toPx()),
-                size = Size(52.dp.toPx(), 34.dp.toPx()),
-                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-            )
-        }
-        rotate(degrees = 7f, pivot = Offset(cx, cy)) {
-            drawRoundRect(
-                brush = Brush.linearGradient(listOf(Color(0xFFFF7849), Color(0xFFFF4D6D))),
-                topLeft = Offset(cx - 20.dp.toPx(), cy - 30.dp.toPx()),
-                size = Size(52.dp.toPx(), 34.dp.toPx()),
-                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-            )
-        }
-
-        // Main glossy golden-orange wallet body
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFFFDE047), Color(0xFFF59E0B), Color(0xFFEA580C))
-            ),
-            topLeft = Offset(cx - 36.dp.toPx(), cy - 16.dp.toPx()),
-            size = Size(72.dp.toPx(), 48.dp.toPx()),
-            cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
-        )
-
-        // Gloss highlight strip on top edge
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.28f),
-            topLeft = Offset(cx - 32.dp.toPx(), cy - 13.dp.toPx()),
-            size = Size(64.dp.toPx(), 7.dp.toPx()),
-            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-        )
-
-        // Purple clasp strap on right side (matching Datara 3D wallet)
-        drawRoundRect(
-            brush = Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))),
-            topLeft = Offset(cx + 8.dp.toPx(), cy - 2.dp.toPx()),
-            size = Size(32.dp.toPx(), 20.dp.toPx()),
-            cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
-        )
-        drawCircle(
-            color = Color(0xFFFDE047),
-            radius = 4.5.dp.toPx(),
-            center = Offset(cx + 18.dp.toPx(), cy + 8.dp.toPx())
-        )
-
-        // Floating sparkles
-        drawCircle(
-            color = Color(0xFFFDE047),
-            radius = 2.5.dp.toPx(),
-            center = Offset(cx - 40.dp.toPx(), cy - 24.dp.toPx())
-        )
-        drawCircle(
-            color = Color(0xFFA78BFA),
-            radius = 2.dp.toPx(),
-            center = Offset(cx + 38.dp.toPx(), cy - 26.dp.toPx())
-        )
-    }
 }
 
 @Composable
@@ -431,7 +440,7 @@ fun AnimatedWavePulseRing(
         label = "waveRot"
     )
 
-    Box(modifier = modifier.size(150.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.size(144.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseR = size.minDimension * 0.36f
@@ -443,10 +452,10 @@ fun AnimatedWavePulseRing(
             colors.forEachIndexed { idx, col ->
                 val path = Path()
                 val phaseOffset = angle * (if (idx % 2 == 0) 1f else -1.2f) + idx * 45f
-                val steps = 72
+                val steps = 54
                 for (i in 0..steps) {
                     val theta = (i.toFloat() / steps) * 2f * PI.toFloat()
-                    val wave = sin(theta * (4 + idx) + phaseOffset * PI.toFloat() / 180f) * 6.dp.toPx()
+                    val wave = sin(theta * (4 + idx) + phaseOffset * PI.toFloat() / 180f) * 5.dp.toPx()
                     val r = baseR + wave + (idx * 2.dp.toPx())
                     val x = center.x + r * cos(theta)
                     val y = center.y + r * sin(theta)
@@ -479,52 +488,44 @@ fun FloatingPillBottomDock(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val infinite = rememberInfiniteTransition(label = "plusGlow")
-    val pulse by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseScale"
-    )
+    val dockShape = remember { RoundedCornerShape(36.dp) }
+    val itemShape = remember { RoundedCornerShape(24.dp) }
+    val plusBrush = remember(palette.heroPurpleStart, palette.heroGoldEnd) {
+        Brush.linearGradient(listOf(palette.heroPurpleStart, palette.heroGoldEnd))
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(36.dp),
+            shape = dockShape,
             color = palette.dockBackground,
-            shadowElevation = 18.dp,
+            shadowElevation = 14.dp,
             border = androidx.compose.foundation.BorderStroke(
                 width = 1.dp,
-                color = Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
+                color = Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
             )
         ) {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Glowing '+' Create Action Button (matching Photo 1 dock)
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .graphicsLayer {
-                            scaleX = pulse
-                            scaleY = pulse
-                        }
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(palette.heroPurpleStart, palette.heroGoldEnd)
-                            )
-                        )
+                        .background(plusBrush)
                         .bounceClick(0.90f, onClick = onCreateClick),
                     contentAlignment = Alignment.Center
                 ) {
@@ -540,20 +541,12 @@ fun FloatingPillBottomDock(
 
                 items.forEach { item ->
                     val selected = item.id == selectedId
-                    val pillColor by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (selected) palette.dockActivePill else Color.Transparent,
-                        animationSpec = tween(260),
-                        label = "pillBg"
-                    )
-                    val contentColor by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (selected) palette.dockActiveIcon else palette.dockInactiveIcon,
-                        animationSpec = tween(260),
-                        label = "pillFg"
-                    )
+                    val pillColor = if (selected) palette.dockActivePill else Color.Transparent
+                    val contentColor = if (selected) palette.dockActiveIcon else palette.dockInactiveIcon
 
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(itemShape)
                             .background(pillColor)
                             .bounceClick(0.94f) { onSelect(item.id) }
                             .padding(
@@ -591,22 +584,23 @@ fun FloatingPillBottomDock(
 @Composable
 fun ReceiptImageThumbnail(
     imagePath: String,
-    size: Dp = 46.dp,
+    size: Dp = 42.dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var bitmap by remember(imagePath) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(imagePath) {
-        bitmap = ReceiptManager.loadReceiptBitmap(imagePath, maxSize = 300)
+        bitmap = ReceiptManager.loadReceiptBitmap(imagePath, maxSize = 240)
     }
 
     val palette = LocalHesabPalette.current
+    val shape = remember { RoundedCornerShape(12.dp) }
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
             .background(palette.surfaceElevated)
-            .border(1.dp, palette.cardBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, palette.cardBorder, shape)
             .bounceClick(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -623,7 +617,7 @@ fun ReceiptImageThumbnail(
                 imageVector = Icons.Rounded.Receipt,
                 contentDescription = "رسید",
                 tint = palette.primaryAccent,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
     }
@@ -653,7 +647,7 @@ fun ReceiptPreviewDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.92f))
+                .background(Color.Black.copy(alpha = 0.94f))
                 .padding(16.dp)
         ) {
             Row(
@@ -696,7 +690,7 @@ fun ReceiptPreviewDialog(
             Text(
                 text = "برای بزرگنمایی روی تصویر ضربه بزنید",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.7f),
+                color = Color.White.copy(alpha = 0.78f),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 16.dp)

@@ -3,7 +3,6 @@ package com.hesabketab.app.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,13 +63,8 @@ import com.hesabketab.app.ui.components.TransactionRow
 import com.hesabketab.app.ui.components.Wallet3DIllustration
 import com.hesabketab.app.ui.components.bounceClick
 import com.hesabketab.app.ui.theme.AppThemeStyle
-import com.hesabketab.app.ui.theme.DebtOrange
-import com.hesabketab.app.ui.theme.ExpenseRed
 import com.hesabketab.app.ui.theme.GoldAccent
-import com.hesabketab.app.ui.theme.IncomeGreen
 import com.hesabketab.app.ui.theme.LocalHesabPalette
-import com.hesabketab.app.ui.theme.ReceivableTeal
-import com.hesabketab.app.ui.theme.TransferBlue
 import com.hesabketab.app.ui.theme.VioletAccent
 import com.hesabketab.app.ui.viewmodel.AccountingUiState
 import com.hesabketab.app.util.Formatters
@@ -77,6 +73,7 @@ import com.hesabketab.app.util.JalaliDate
 @Composable
 fun DashboardScreen(
     state: AccountingUiState,
+    listState: LazyListState = rememberLazyListState(),
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onToggleTheme: () -> Unit,
@@ -93,17 +90,19 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val accountMap = state.accounts.associate { it.account.id to it.account }
-    val categoryMap = state.categories.associateBy { it.id }
-    val todayFull = JalaliDate.today().formatFull(state.usePersianDigits)
+    val accountMap = remember(state.accounts) { state.accounts.associate { it.account.id to it.account } }
+    val categoryMap = remember(state.categories) { state.categories.associateBy { it.id } }
+    val todayFull = remember(state.usePersianDigits) { JalaliDate.today().formatFull(state.usePersianDigits) }
+    val monthlyNet = state.monthlyIncome - state.monthlyExpense
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Bespoke Greeting & Theme/SMS Header (inspired by Photo 1)
-        item {
+        // 1. Header
+        item(key = "header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -115,7 +114,7 @@ fun DashboardScreen(
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(palette.pastelLavender)
-                            .border(1.5.dp, palette.primaryAccent.copy(alpha = 0.4f), CircleShape),
+                            .border(1.5.dp, palette.primaryAccent.copy(alpha = 0.45f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -130,7 +129,6 @@ fun DashboardScreen(
                         Text(
                             text = "حساب‌کتاب شخصی",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
                             color = palette.textPrimary
                         )
                         Text(
@@ -142,7 +140,6 @@ fun DashboardScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Instant Theme Style Switcher (Soft Pastel <-> Dark Bento)
                     Surface(
                         shape = CircleShape,
                         color = palette.surface,
@@ -165,7 +162,6 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Search Button
                     Surface(
                         shape = CircleShape,
                         color = palette.surface,
@@ -184,7 +180,6 @@ fun DashboardScreen(
                         }
                     }
 
-                    // SMS Bell with live badge
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -209,9 +204,9 @@ fun DashboardScreen(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .size(17.dp)
+                                    .size(18.dp)
                                     .clip(CircleShape)
-                                    .background(ExpenseRed),
+                                    .background(palette.expenseColor),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val badge = if (state.usePersianDigits) {
@@ -223,7 +218,7 @@ fun DashboardScreen(
                                     text = badge,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.ExtraBold
                                 )
                             }
                         }
@@ -232,52 +227,50 @@ fun DashboardScreen(
             }
         }
 
-        // Live incoming bank SMS banner
-        item {
-            AnimatedVisibility(visible = state.latestLiveSms != null) {
-                state.latestLiveSms?.let { sms ->
-                    BentoCard(
-                        containerColor = palette.pastelSky,
-                        modifier = Modifier.fillMaxWidth()
+        // Live SMS Banner
+        if (state.latestLiveSms != null) {
+            item(key = "live_sms", contentType = "banner") {
+                val sms = state.latestLiveSms
+                BentoCard(
+                    containerColor = palette.pastelSky,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Icon(Icons.Rounded.Sms, contentDescription = null, tint = palette.transferColor)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "پیامک جدید بانک ${sms.bankName}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = Formatters.formatMoney(sms.amountInToman, state.currencyUnit, state.usePersianDigits),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.transferColor,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.transferColor,
+                            modifier = Modifier.bounceClick { onImportLiveSms(sms) }
                         ) {
-                            Icon(Icons.Rounded.Sms, contentDescription = null, tint = TransferBlue)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "پیامک جدید بانک ${sms.bankName}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary
-                                )
-                                Text(
-                                    text = Formatters.formatMoney(sms.amountInToman, state.currencyUnit, state.usePersianDigits),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TransferBlue,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = TransferBlue,
-                                modifier = Modifier.bounceClick { onImportLiveSms(sms) }
-                            ) {
-                                Text(
-                                    text = "ثبت سریع",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                            IconButton(onClick = onDismissLiveSms, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = "بستن", tint = palette.textSecondary)
-                            }
+                            Text(
+                                text = "ثبت سریع",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                        IconButton(onClick = onDismissLiveSms, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "بستن", tint = palette.textSecondary)
                         }
                     }
                 }
@@ -285,7 +278,7 @@ fun DashboardScreen(
         }
 
         // Month selector
-        item {
+        item(key = "month_bar", contentType = "month_bar") {
             MonthSelectorBar(
                 selectedMonth = state.selectedMonth,
                 persianDigits = state.usePersianDigits,
@@ -294,11 +287,12 @@ fun DashboardScreen(
             )
         }
 
-        // 2. Hero Portfolio Bento Card with 3D Glowing Wallet Illustration (inspired by Photo 2 Datara!)
-        item {
+        // 2. Hero Portfolio Bento Card with 3D Wallet
+        item(key = "hero_wallet", contentType = "hero_wallet") {
             BentoCard(
                 containerColor = palette.surface,
                 cornerRadius = 26.dp,
+                elevatedGlow = true,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
@@ -313,15 +307,30 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textSecondary
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             AnimatedMoneyText(
                                 targetAmountInToman = state.totalBalance,
                                 currencyUnit = state.currencyUnit,
                                 persianDigits = state.usePersianDigits,
-                                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
+                                style = MaterialTheme.typography.displaySmall,
                                 color = palette.textPrimary
                             )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            val netColor = if (monthlyNet >= 0) palette.incomeColor else palette.expenseColor
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = netColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "تراز ماه: ${Formatters.formatMoney(monthlyNet, state.currencyUnit, state.usePersianDigits, showSign = true)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = netColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Wallet3DIllustration()
                     }
 
@@ -343,7 +352,7 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowDownward,
                                     contentDescription = null,
-                                    tint = IncomeGreen,
+                                    tint = palette.incomeColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -357,8 +366,8 @@ fun DashboardScreen(
                                         targetAmountInToman = state.monthlyIncome,
                                         currencyUnit = state.currencyUnit,
                                         persianDigits = state.usePersianDigits,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = IncomeGreen
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = palette.incomeColor
                                     )
                                 }
                             }
@@ -376,7 +385,7 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowUpward,
                                     contentDescription = null,
-                                    tint = ExpenseRed,
+                                    tint = palette.expenseColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -390,8 +399,8 @@ fun DashboardScreen(
                                         targetAmountInToman = state.monthlyExpense,
                                         currencyUnit = state.currencyUnit,
                                         persianDigits = state.usePersianDigits,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = ExpenseRed
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = palette.expenseColor
                                     )
                                 }
                             }
@@ -401,8 +410,8 @@ fun DashboardScreen(
             }
         }
 
-        // 3. Dual Vibrant Hero Action Cards (Purple + Gold, inspired by Photo 1!)
-        item {
+        // 3. Dual Hero Action Tiles
+        item(key = "hero_tiles", contentType = "hero_tiles") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -431,8 +440,8 @@ fun DashboardScreen(
             }
         }
 
-        // 4. Striped Progress Card (inspired by Photo 1's striped purple-gold progress card)
-        item {
+        // 4. Striped Progress Card
+        item(key = "progress_bar", contentType = "progress_bar") {
             val ratio = if (state.monthlyIncome > 0L) {
                 (state.monthlyExpense.toFloat() / state.monthlyIncome.toFloat()).coerceIn(0f, 1f)
             } else if (state.monthlyExpense > 0L) 1f else 0f
@@ -453,7 +462,6 @@ fun DashboardScreen(
                         Text(
                             text = "نسبت خرج به واریزی ماه",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
                             color = palette.textPrimary
                         )
                         Text(
@@ -473,62 +481,65 @@ fun DashboardScreen(
             }
         }
 
-        // 5. Click-First Quick Actions Strip (inspired by Photo 1 "Actions" pastel tiles)
-        item {
-            Text(
-                text = "دسترسی سریع (۱ کلیک)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                QuickActionTile(
-                    label = "رسید خرید",
-                    bgColor = palette.pastelRose,
-                    iconTint = ExpenseRed,
-                    icon = Icons.Rounded.CameraAlt,
-                    onClick = { onQuickCreate(TransactionType.EXPENSE) }
+        // 5. All 5 Quick Actions evenly fitted across screen width
+        item(key = "quick_actions", contentType = "quick_actions") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "دسترسی سریع (۱ کلیک)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary
                 )
-                QuickActionTile(
-                    label = "واریزی جدید",
-                    bgColor = palette.pastelMint,
-                    iconTint = IncomeGreen,
-                    icon = Icons.Rounded.ArrowDownward,
-                    onClick = { onQuickCreate(TransactionType.INCOME) }
-                )
-                QuickActionTile(
-                    label = "ثبت طلب",
-                    bgColor = palette.pastelSky,
-                    iconTint = ReceivableTeal,
-                    icon = Icons.Rounded.Handshake,
-                    onClick = { onQuickCreate(TransactionType.RECEIVABLE) }
-                )
-                QuickActionTile(
-                    label = "ثبت بدهی",
-                    bgColor = palette.pastelAmber,
-                    iconTint = DebtOrange,
-                    icon = Icons.Rounded.Handshake,
-                    onClick = { onQuickCreate(TransactionType.DEBT) }
-                )
-                QuickActionTile(
-                    label = "انتقال کارت",
-                    bgColor = palette.pastelLavender,
-                    iconTint = TransferBlue,
-                    icon = Icons.Rounded.SwapHoriz,
-                    onClick = { onQuickCreate(TransactionType.TRANSFER) }
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickActionTile(
+                        label = "رسید",
+                        bgColor = palette.pastelRose,
+                        iconTint = palette.expenseColor,
+                        icon = Icons.Rounded.CameraAlt,
+                        onClick = { onQuickCreate(TransactionType.EXPENSE) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionTile(
+                        label = "واریزی",
+                        bgColor = palette.pastelMint,
+                        iconTint = palette.incomeColor,
+                        icon = Icons.Rounded.ArrowDownward,
+                        onClick = { onQuickCreate(TransactionType.INCOME) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionTile(
+                        label = "طلب",
+                        bgColor = palette.pastelSky,
+                        iconTint = palette.receivableColor,
+                        icon = Icons.Rounded.Handshake,
+                        onClick = { onQuickCreate(TransactionType.RECEIVABLE) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionTile(
+                        label = "بدهی",
+                        bgColor = palette.pastelAmber,
+                        iconTint = palette.debtColor,
+                        icon = Icons.Rounded.Handshake,
+                        onClick = { onQuickCreate(TransactionType.DEBT) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionTile(
+                        label = "انتقال",
+                        bgColor = palette.pastelLavender,
+                        iconTint = palette.transferColor,
+                        icon = Icons.Rounded.SwapHoriz,
+                        onClick = { onQuickCreate(TransactionType.TRANSFER) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
-        // Debt & Receivable mini overview if any open items
+        // Open Debt & Receivable overview
         if (state.openReceivablesTotal > 0L || state.openDebtsTotal > 0L) {
-            item {
+            item(key = "debt_summary", contentType = "debt_summary") {
                 BentoCard(
                     containerColor = palette.surface,
                     cornerRadius = 20.dp,
@@ -542,19 +553,20 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "طلب و بدهی‌های باز",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = "طلب: ${Formatters.formatMoney(state.openReceivablesTotal, state.currencyUnit, state.usePersianDigits)} • بدهی: ${Formatters.formatMoney(state.openDebtsTotal, state.currencyUnit, state.usePersianDigits)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.textSecondary
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = palette.pastelLavender
@@ -572,80 +584,82 @@ fun DashboardScreen(
             }
         }
 
-        // 6. Accounts Horizontal Bento Cards
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "کارت‌ها و کیف پول",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
-                TextButton(onClick = onManageAccounts) {
-                    Text("مدیریت", color = palette.primaryAccent)
+        // 6. Accounts Horizontal Carousel
+        item(key = "accounts_carousel", contentType = "accounts_carousel") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "کارت‌ها و کیف پول",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary
+                    )
+                    TextButton(onClick = onManageAccounts) {
+                        Text("مدیریت", color = palette.primaryAccent)
+                    }
                 }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(state.accounts, key = { it.account.id }) { item ->
-                    val accColor = Color(item.account.colorHex)
-                    BentoCard(
-                        containerColor = palette.surface,
-                        cornerRadius = 20.dp,
-                        onClick = onManageAccounts,
-                        modifier = Modifier.width(176.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(state.accounts, key = { it.account.id }, contentType = { "account_card" }) { item ->
+                        val accColor = Color(item.account.colorHex)
+                        BentoCard(
+                            containerColor = palette.surface,
+                            cornerRadius = 20.dp,
+                            onClick = onManageAccounts,
+                            modifier = Modifier.width(176.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(accColor.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = IconMapper.getIcon(item.account.iconName),
-                                        contentDescription = null,
-                                        tint = accColor,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(accColor.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = IconMapper.getIcon(item.account.iconName),
+                                            contentDescription = null,
+                                            tint = accColor,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    if (item.account.cardLast4.isNotBlank()) {
+                                        Text(
+                                            text = "*${Formatters.toPersianDigits(item.account.cardLast4)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.textSecondary
+                                        )
+                                    }
                                 }
-                                if (item.account.cardLast4.isNotBlank()) {
+                                Column {
                                     Text(
-                                        text = "*${Formatters.toPersianDigits(item.account.cardLast4)}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textSecondary
+                                        text = item.account.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = Formatters.formatMoney(
+                                            item.balance,
+                                            state.currencyUnit,
+                                            state.usePersianDigits
+                                        ),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (item.balance >= 0) palette.textPrimary else palette.expenseColor,
+                                        maxLines = 1
                                     )
                                 }
-                            }
-                            Column {
-                                Text(
-                                    text = item.account.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = Formatters.formatMoney(
-                                        item.balance,
-                                        state.currencyUnit,
-                                        state.usePersianDigits
-                                    ),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (item.balance >= 0) palette.textPrimary else ExpenseRed
-                                )
                             }
                         }
                     }
@@ -653,8 +667,8 @@ fun DashboardScreen(
             }
         }
 
-        // 7. Recent Transactions
-        item {
+        // 7. Recent Transactions Header
+        item(key = "recent_header", contentType = "section_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -663,7 +677,6 @@ fun DashboardScreen(
                 Text(
                     text = "تراکنش‌های اخیر",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
                 )
                 TextButton(onClick = onSeeAllTransactions) {
@@ -673,7 +686,7 @@ fun DashboardScreen(
         }
 
         if (state.monthlyTransactions.isEmpty()) {
-            item {
+            item(key = "empty_tx", contentType = "empty_card") {
                 BentoCard(
                     containerColor = palette.surface,
                     modifier = Modifier.fillMaxWidth()
@@ -687,7 +700,6 @@ fun DashboardScreen(
                         Text(
                             text = "هنوز تراکنشی در این ماه ثبت نشده",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
                             color = palette.textPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -700,7 +712,11 @@ fun DashboardScreen(
                 }
             }
         } else {
-            items(state.monthlyTransactions.take(6), key = { it.id }) { tx ->
+            items(
+                items = state.monthlyTransactions.take(6),
+                key = { it.id },
+                contentType = { "tx_row" }
+            ) { tx ->
                 TransactionRow(
                     transaction = tx,
                     category = tx.categoryId?.let { categoryMap[it] },
@@ -713,8 +729,6 @@ fun DashboardScreen(
                 )
             }
         }
-
-        item { Spacer(modifier = Modifier.height(92.dp)) }
     }
 }
 
@@ -724,23 +738,24 @@ private fun QuickActionTile(
     bgColor: Color,
     iconTint: Color,
     icon: ImageVector,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
+    val tileShape = remember { RoundedCornerShape(18.dp) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(80.dp)
-            .clip(RoundedCornerShape(18.dp))
+        modifier = modifier
+            .clip(tileShape)
             .background(palette.surface)
-            .border(1.dp, palette.cardBorder, RoundedCornerShape(18.dp))
-            .bounceClick(0.92f, onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 6.dp)
+            .border(1.dp, palette.cardBorder, tileShape)
+            .bounceClick(0.93f, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(bgColor),
             contentAlignment = Alignment.Center
         ) {
@@ -748,14 +763,14 @@ private fun QuickActionTile(
                 imageVector = icon,
                 contentDescription = label,
                 tint = iconTint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = palette.textPrimary,
             maxLines = 1
         )

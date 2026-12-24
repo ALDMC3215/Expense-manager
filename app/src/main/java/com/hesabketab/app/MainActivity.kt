@@ -1,7 +1,9 @@
 package com.hesabketab.app
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -25,11 +28,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,13 +75,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            HesabKetabRoot()
+            HesabKetabRoot(activity = this)
         }
     }
 }
 
 @Composable
 private fun HesabKetabRoot(
+    activity: ComponentActivity,
     vm: AccountingViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
@@ -84,6 +90,23 @@ private fun HesabKetabRoot(
         themeStyle = state.themeStyle,
         fontStyle = state.fontStyle
     ) {
+        val isDark = LocalHesabPalette.current.isDark
+        DisposableEffect(isDark) {
+            activity.enableEdgeToEdge(
+                statusBarStyle = if (isDark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                },
+                navigationBarStyle = if (isDark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+            )
+            onDispose {}
+        }
+
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             HesabKetabMainScreen(vm = vm)
         }
@@ -106,6 +129,13 @@ private fun HesabKetabMainScreen(
     var editingTransaction by remember { mutableStateOf<TransactionEntity?>(null) }
     var showSmsInbox by remember { mutableStateOf(false) }
     var previewReceipt by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // Preserve scroll positions seamlessly across tab switches
+    val dashboardListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val txListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val debtsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val analyticsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val accountsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -187,7 +217,7 @@ private fun HesabKetabMainScreen(
             snackbarHost = {
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(bottom = 86.dp)
+                    modifier = Modifier.padding(bottom = 92.dp)
                 )
             }
         ) { innerPadding ->
@@ -198,12 +228,13 @@ private fun HesabKetabMainScreen(
 
             Crossfade(
                 targetState = currentTab,
-                animationSpec = tween(durationMillis = 240),
+                animationSpec = tween(durationMillis = 200),
                 label = "tabCrossfade"
             ) { tab ->
                 when (tab) {
                     AppTab.DASHBOARD -> DashboardScreen(
                         state = state,
+                        listState = dashboardListState,
                         onPreviousMonth = vm::previousMonth,
                         onNextMonth = vm::nextMonth,
                         onToggleTheme = vm::toggleThemeStyle,
@@ -241,6 +272,7 @@ private fun HesabKetabMainScreen(
 
                     AppTab.TRANSACTIONS -> TransactionsScreen(
                         state = state,
+                        listState = txListState,
                         onPreviousMonth = vm::previousMonth,
                         onNextMonth = vm::nextMonth,
                         onSearchChange = vm::setSearchQuery,
@@ -258,6 +290,7 @@ private fun HesabKetabMainScreen(
 
                     AppTab.DEBTS -> DebtReceivableScreen(
                         state = state,
+                        listState = debtsListState,
                         onAddReceivable = {
                             editingTransaction = null
                             sheetInitialType = TransactionType.RECEIVABLE
@@ -286,6 +319,7 @@ private fun HesabKetabMainScreen(
 
                     AppTab.ANALYTICS -> AnalyticsScreen(
                         state = state,
+                        listState = analyticsListState,
                         onPreviousMonth = vm::previousMonth,
                         onNextMonth = vm::nextMonth,
                         modifier = contentModifier
@@ -293,6 +327,7 @@ private fun HesabKetabMainScreen(
 
                     AppTab.ACCOUNTS -> AccountsSettingsScreen(
                         state = state,
+                        listState = accountsListState,
                         onPreviousMonth = vm::previousMonth,
                         onNextMonth = vm::nextMonth,
                         onSaveAccount = vm::saveAccount,
@@ -313,7 +348,6 @@ private fun HesabKetabMainScreen(
             }
         }
 
-        // Floating Pill Bottom Dock (inspired by Photo 1!)
         FloatingPillBottomDock(
             items = dockItems,
             selectedId = currentTab.id,

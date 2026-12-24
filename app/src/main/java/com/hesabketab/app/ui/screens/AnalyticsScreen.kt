@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,8 +34,6 @@ import com.hesabketab.app.ui.components.MultiColorCapsuleBarChart
 import com.hesabketab.app.ui.components.SmoothSplineChart
 import com.hesabketab.app.ui.components.SpendingHealthGauge
 import com.hesabketab.app.ui.components.StripedGradientProgressBar
-import com.hesabketab.app.ui.theme.ExpenseRed
-import com.hesabketab.app.ui.theme.IncomeGreen
 import com.hesabketab.app.ui.theme.LocalHesabPalette
 import com.hesabketab.app.ui.viewmodel.AccountingUiState
 import com.hesabketab.app.util.Formatters
@@ -41,6 +41,7 @@ import com.hesabketab.app.util.Formatters
 @Composable
 fun AnalyticsScreen(
     state: AccountingUiState,
+    listState: LazyListState = rememberLazyListState(),
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     modifier: Modifier = Modifier
@@ -48,20 +49,20 @@ fun AnalyticsScreen(
     val palette = LocalHesabPalette.current
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "header", contentType = "header") {
             Text(
                 text = "گزارش‌ها و تحلیل مالی",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
                 color = palette.textPrimary
             )
         }
 
-        item {
+        item(key = "month_bar", contentType = "month_bar") {
             MonthSelectorBar(
                 selectedMonth = state.selectedMonth,
                 persianDigits = state.usePersianDigits,
@@ -70,8 +71,7 @@ fun AnalyticsScreen(
             )
         }
 
-        // KPI row
-        item {
+        item(key = "kpi_row", contentType = "kpi_row") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -95,7 +95,7 @@ fun AnalyticsScreen(
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = IncomeGreen
+                            color = palette.incomeColor
                         )
                     }
                 }
@@ -118,24 +118,23 @@ fun AnalyticsScreen(
                             ),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ExpenseRed
+                            color = palette.expenseColor
                         )
                     }
                 }
             }
         }
 
-        // Semi-circular Gauge Card (Datara Photo 2!)
-        item {
+        item(key = "gauge", contentType = "gauge") {
             BentoCard(
                 containerColor = palette.surface,
+                elevatedGlow = true,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "سلامت مخارج و کنترل بودجه",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -148,27 +147,28 @@ fun AnalyticsScreen(
             }
         }
 
-        // Curved Bezier Spline Chart Card (Datara Photo 2!)
-        item {
+        item(key = "spline", contentType = "spline") {
             BentoCard(
                 containerColor = palette.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "روند ۶ ماهه دخل و خرج",
+                        text = "روند ۶ ماهه دخل و خرج (برای جزئیات لمس کنید)",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    SmoothSplineChart(trend = state.monthlyTrend)
+                    SmoothSplineChart(
+                        trend = state.monthlyTrend,
+                        currencyUnit = state.currencyUnit,
+                        persianDigits = state.usePersianDigits
+                    )
                 }
             }
         }
 
-        // Multi-Color Rounded Capsule Bar Chart (Datara Photo 2!)
-        item {
+        item(key = "bars", contentType = "bars") {
             BentoCard(
                 containerColor = palette.surface,
                 modifier = Modifier.fillMaxWidth()
@@ -176,14 +176,14 @@ fun AnalyticsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     MultiColorCapsuleBarChart(
                         trend = state.monthlyTrend,
+                        currencyUnit = state.currencyUnit,
                         persianDigits = state.usePersianDigits
                     )
                 }
             }
         }
 
-        // Donut chart card
-        item {
+        item(key = "donut", contentType = "donut") {
             BentoCard(
                 containerColor = palette.surface,
                 modifier = Modifier.fillMaxWidth()
@@ -197,7 +197,6 @@ fun AnalyticsScreen(
                     Text(
                         text = "سهم دسته‌بندی هزینه‌ها",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = palette.textPrimary,
                         modifier = Modifier.align(Alignment.Start)
                     )
@@ -212,9 +211,12 @@ fun AnalyticsScreen(
             }
         }
 
-        // Breakdown list with striped bars
         if (state.expenseBreakdown.isNotEmpty()) {
-            items(state.expenseBreakdown, key = { it.category.id }) { item ->
+            items(
+                items = state.expenseBreakdown,
+                key = { it.category.id },
+                contentType = { "breakdown_row" }
+            ) { item ->
                 val catColor = Color(item.category.colorHex)
                 val pct = (item.percentage * 100).toInt()
                 val pctText = if (state.usePersianDigits) Formatters.toPersianDigits("$pct%") else "$pct%"
@@ -262,7 +264,5 @@ fun AnalyticsScreen(
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(92.dp)) }
     }
 }
