@@ -2,6 +2,7 @@ package com.hesabketab.app.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,14 +40,275 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hesabketab.app.data.model.CurrencyUnit
 import com.hesabketab.app.ui.theme.GoldAccent
 import com.hesabketab.app.ui.theme.LocalHesabPalette
 import com.hesabketab.app.ui.theme.VioletAccent
 import com.hesabketab.app.ui.viewmodel.CategoryBreakdown
+import com.hesabketab.app.ui.viewmodel.DailySpendingItem
 import com.hesabketab.app.ui.viewmodel.MonthlyTrendItem
 import com.hesabketab.app.util.Formatters
+
+private val VioletDonutShades = listOf(
+    Color(0xFF5324D4),
+    Color(0xFF7B4DFF),
+    Color(0xFFA78BFA),
+    Color(0xFFD6CAFA),
+    Color(0xFF8B5CF6)
+)
+
+/**
+ * Side-by-side Spending Overview Donut + 4-item purple dot breakdown matching Screen 1.
+ */
+@Composable
+fun SpendingOverviewCardContent(
+    breakdown: List<CategoryBreakdown>,
+    totalExpense: Long,
+    currencyUnit: CurrencyUnit,
+    persianDigits: Boolean,
+    monthLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalHesabPalette.current
+    val compactCenter = remember(totalExpense, currencyUnit, persianDigits) {
+        Formatters.formatNumber(totalExpense * currencyUnit.multiplier, persianDigits)
+    }
+
+    val topItems = remember(breakdown) {
+        if (breakdown.size <= 4) {
+            breakdown.mapIndexed { idx, item ->
+                Triple(item.category.name, (item.percentage * 100).toInt(), VioletDonutShades[idx % VioletDonutShades.size])
+            }
+        } else {
+            val firstThree = breakdown.take(3).mapIndexed { idx, item ->
+                Triple(item.category.name, (item.percentage * 100).toInt(), VioletDonutShades[idx])
+            }
+            val otherPct = (100 - firstThree.sumOf { it.second }).coerceAtLeast(0)
+            firstThree + Triple("سایر", otherPct, VioletDonutShades[3])
+        }
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Legend list matching Screen 1 right/opposite side
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            if (topItems.isEmpty()) {
+                Text(
+                    text = "هنوز هزینه‌ای ثبت نشده",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+            } else {
+                topItems.forEach { (name, pct, dotColor) ->
+                    val pctStr = if (persianDigits) Formatters.toPersianDigits("$pct%") else "$pct%"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = pctStr,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Hollow violet ring chart matching Screen 1 Donut
+        Box(
+            modifier = Modifier.size(116.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(106.dp)) {
+                val strokeWidth = 15.dp.toPx()
+                if (topItems.isEmpty() || totalExpense <= 0L) {
+                    drawArc(
+                        color = palette.surfaceElevated,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    )
+                } else {
+                    var startAngle = -90f
+                    topItems.forEach { (_, pct, segColor) ->
+                        val ratio = (pct / 100f).coerceAtLeast(0.03f)
+                        val sweep = ratio * 360f
+                        drawArc(
+                            color = segColor,
+                            startAngle = startAngle,
+                            sweepAngle = (sweep - 3f).coerceAtLeast(2f),
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                        )
+                        startAngle += sweep
+                    }
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = compactCenter,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = palette.textPrimary,
+                    maxLines = 1
+                )
+                Text(
+                    text = monthLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 7-bar rounded gradient capsule chart matching "Total Spending" on Screen 2 (Analytics).
+ */
+@Composable
+fun WeeklyExpenseCapsuleChart(
+    dailyItems: List<DailySpendingItem>,
+    currencyUnit: CurrencyUnit,
+    persianDigits: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalHesabPalette.current
+    var selectedIdx by remember { mutableIntStateOf(-1) }
+    val maxExpense = remember(dailyItems) { dailyItems.maxOfOrNull { it.amount }?.coerceAtLeast(1L) ?: 1L }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (selectedIdx in dailyItems.indices) {
+            val d = dailyItems[selectedIdx]
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = palette.pastelLavender,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .padding(bottom = 6.dp)
+            ) {
+                Text(
+                    text = "${d.fullLabel}: ${Formatters.formatMoney(d.amount, currencyUnit, persianDigits)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primaryAccent,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(142.dp)
+                .pointerInput(dailyItems) {
+                    detectTapGestures { offset ->
+                        if (dailyItems.isNotEmpty()) {
+                            val idx = ((offset.x / size.width) * dailyItems.size).toInt().coerceIn(0, dailyItems.lastIndex)
+                            selectedIdx = if (selectedIdx == idx) -1 else idx
+                        }
+                    }
+                }
+        ) {
+            val count = dailyItems.size.coerceAtLeast(1)
+            val slotW = size.width / count
+            val barW = (slotW * 0.50f).coerceAtMost(24.dp.toPx())
+            val corner = CornerRadius(barW / 2f, barW / 2f)
+
+            dailyItems.forEachIndexed { idx, item ->
+                val x = slotW * idx + (slotW - barW) / 2f
+                val ratio = if (item.amount > 0L) (item.amount.toFloat() / maxExpense.toFloat()).coerceIn(0.24f, 1f) else 0.16f
+                val barH = size.height * ratio
+                val topY = size.height - barH
+
+                val isEmphasized = if (selectedIdx in dailyItems.indices) {
+                    idx == selectedIdx
+                } else {
+                    item.isHighlighted || (item.amount == maxExpense && item.amount > 0L)
+                }
+
+                val barBrush = if (item.amount <= 0L) {
+                    Brush.verticalGradient(
+                        listOf(
+                            palette.primaryAccent.copy(alpha = 0.22f),
+                            palette.primaryAccent.copy(alpha = 0.08f)
+                        ),
+                        startY = topY,
+                        endY = size.height
+                    )
+                } else if (isEmphasized) {
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF5F33E1), Color(0xFF8B5CF6), Color(0xFFC4B5FD)),
+                        startY = topY,
+                        endY = size.height
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF845EF7), Color(0xFFC8B8FA)),
+                        startY = topY,
+                        endY = size.height
+                    )
+                }
+
+                drawRoundRect(
+                    brush = barBrush,
+                    topLeft = Offset(x, topY),
+                    size = Size(barW, barH),
+                    cornerRadius = corner
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            dailyItems.forEachIndexed { idx, item ->
+                val active = idx == selectedIdx || (selectedIdx == -1 && item.isHighlighted)
+                Text(
+                    text = item.shortLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    color = if (active) palette.primaryAccent else palette.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun ExpenseDonutChart(
@@ -62,11 +324,11 @@ fun ExpenseDonutChart(
     }
 
     Box(
-        modifier = modifier.size(196.dp),
+        modifier = modifier.size(186.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(174.dp)) {
-            val strokeWidth = 26.dp.toPx()
+        Canvas(modifier = Modifier.size(164.dp)) {
+            val strokeWidth = 22.dp.toPx()
             if (breakdown.isEmpty() || totalExpense <= 0L) {
                 drawArc(
                     color = palette.surfaceElevated,
@@ -77,10 +339,10 @@ fun ExpenseDonutChart(
                 )
             } else {
                 var startAngle = -90f
-                breakdown.forEach { item ->
+                breakdown.forEachIndexed { idx, item ->
                     val sweep = (item.percentage * 360f).coerceAtLeast(2f)
                     drawArc(
-                        color = Color(item.category.colorHex),
+                        color = VioletDonutShades[idx % VioletDonutShades.size],
                         startAngle = startAngle,
                         sweepAngle = (sweep - 2f).coerceAtLeast(1f),
                         useCenter = false,
@@ -131,7 +393,7 @@ fun SmoothSplineChart(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 LegendDot(color = palette.incomeColor, label = "روند واریزی")
-                LegendDot(color = palette.expenseColor, label = "روند خرج")
+                LegendDot(color = palette.primaryAccent, label = "روند خرج")
             }
             if (selectedIdx in trend.indices) {
                 val m = trend[selectedIdx]
@@ -152,7 +414,7 @@ fun SmoothSplineChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(145.dp)
+                .height(136.dp)
                 .pointerInput(trend) {
                     detectTapGestures { offset ->
                         if (trend.isNotEmpty()) {
@@ -217,7 +479,7 @@ fun SmoothSplineChart(
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
-                            listOf(lineColor.copy(alpha = 0.22f), Color.Transparent)
+                            listOf(lineColor.copy(alpha = 0.20f), Color.Transparent)
                         )
                     )
                     drawPath(
@@ -226,14 +488,14 @@ fun SmoothSplineChart(
                         style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                     )
                     pts.forEachIndexed { idx, pt ->
-                        val r = if (idx == selectedIdx) 6.5.dp.toPx() else 4.8.dp.toPx()
+                        val r = if (idx == selectedIdx) 6.dp.toPx() else 4.5.dp.toPx()
                         drawCircle(color = palette.surface, radius = r, center = pt)
                         drawCircle(color = lineColor, radius = r - 1.6.dp.toPx(), center = pt)
                     }
                 }
 
                 drawSpline(buildPoints { it.income }, palette.incomeColor)
-                drawSpline(buildPoints { it.expense }, palette.expenseColor)
+                drawSpline(buildPoints { it.expense }, palette.primaryAccent)
             }
         }
 
@@ -263,22 +525,7 @@ fun MultiColorCapsuleBarChart(
 ) {
     val palette = LocalHesabPalette.current
     var selectedIdx by remember { mutableIntStateOf(-1) }
-
-    val barColors = remember(palette) {
-        listOf(
-            Color(0xFF64748B),
-            palette.expenseColor,
-            GoldAccent,
-            palette.incomeColor,
-            VioletAccent,
-            palette.transferColor
-        )
-    }
-
     val maxExpense = remember(trend) { trend.maxOfOrNull { it.expense }?.coerceAtLeast(1L) ?: 1L }
-    val lastVal = trend.lastOrNull()?.expense ?: 0L
-    val prevVal = trend.getOrNull(trend.size - 2)?.expense ?: 0L
-    val deltaPct = if (prevVal > 0L) (((lastVal - prevVal).toFloat() / prevVal) * 100f).toInt() else 0
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -287,7 +534,7 @@ fun MultiColorCapsuleBarChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "حجم هزینه ۶ ماه اخیر",
+                text = "روند هزینه ۶ ماه اخیر",
                 style = MaterialTheme.typography.titleMedium,
                 color = palette.textPrimary
             )
@@ -295,29 +542,13 @@ fun MultiColorCapsuleBarChart(
                 val m = trend[selectedIdx]
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = palette.primaryAccent.copy(alpha = 0.16f)
+                    color = palette.pastelLavender
                 ) {
                     Text(
                         text = "${m.monthLabel}: ${Formatters.formatMoney(m.expense, currencyUnit, persianDigits)}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = palette.primaryAccent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            } else if (prevVal > 0L) {
-                val sign = if (deltaPct >= 0) "+" else ""
-                val badgeStr = "$sign$deltaPct%"
-                val badgeColor = if (deltaPct <= 0) palette.incomeColor else palette.expenseColor
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = badgeColor.copy(alpha = 0.16f)
-                ) {
-                    Text(
-                        text = if (persianDigits) Formatters.toPersianDigits(badgeStr) else badgeStr,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
@@ -329,7 +560,7 @@ fun MultiColorCapsuleBarChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(140.dp)
+                .height(130.dp)
                 .pointerInput(trend) {
                     detectTapGestures { offset ->
                         if (trend.isNotEmpty()) {
@@ -341,25 +572,27 @@ fun MultiColorCapsuleBarChart(
         ) {
             val count = trend.size.coerceAtLeast(1)
             val slotW = size.width / count
-            val barW = (slotW * 0.56f).coerceAtMost(32.dp.toPx())
-            val radius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+            val barW = (slotW * 0.50f).coerceAtMost(26.dp.toPx())
+            val radius = CornerRadius(barW / 2f, barW / 2f)
 
             trend.forEachIndexed { idx, item ->
                 val x = slotW * idx + (slotW - barW) / 2f
-                drawRoundRect(
-                    color = palette.surfaceElevated,
-                    topLeft = Offset(x, 0f),
-                    size = Size(barW, size.height),
-                    cornerRadius = radius
+                val ratio = if (item.expense > 0) (item.expense.toFloat() / maxExpense.toFloat()).coerceIn(0.20f, 1f) else 0.14f
+                val barH = size.height * ratio
+                val topY = size.height - barH
+                val active = idx == selectedIdx || idx == trend.lastIndex
+                val brush = Brush.verticalGradient(
+                    colors = if (active) {
+                        listOf(Color(0xFF5F33E1), Color(0xFF9F7AEA))
+                    } else {
+                        listOf(Color(0xFF8B5CF6), Color(0xFFD6CAFA))
+                    },
+                    startY = topY,
+                    endY = size.height
                 )
-
-                val ratio = (item.expense.toFloat() / maxExpense.toFloat()).coerceIn(0f, 1f)
-                val barH = (ratio * size.height).coerceAtLeast(if (item.expense > 0) 14.dp.toPx() else 6.dp.toPx())
-                val color = barColors[idx % barColors.size]
-                val alpha = if (selectedIdx == -1 || selectedIdx == idx) 1f else 0.45f
                 drawRoundRect(
-                    color = (if (item.expense > 0) color else color.copy(alpha = 0.25f)).copy(alpha = alpha),
-                    topLeft = Offset(x, size.height - barH),
+                    brush = brush,
+                    topLeft = Offset(x, topY),
                     size = Size(barW, barH),
                     cornerRadius = radius
                 )
@@ -380,111 +613,6 @@ fun MultiColorCapsuleBarChart(
                 )
             }
         }
-    }
-}
-
-@Composable
-fun SpendingHealthGauge(
-    monthlyIncome: Long,
-    monthlyExpense: Long,
-    persianDigits: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalHesabPalette.current
-    val rawRatio = when {
-        monthlyIncome <= 0L && monthlyExpense > 0L -> 1f
-        monthlyIncome <= 0L -> 0.15f
-        else -> (monthlyExpense.toFloat() / monthlyIncome.toFloat()).coerceIn(0f, 1.15f)
-    }
-
-    val statusText = when {
-        monthlyIncome <= 0L && monthlyExpense == 0L -> "آماده ثبت تراکنش"
-        rawRatio <= 0.45f -> "وضعیت مالی عالی و متعادل"
-        rawRatio <= 0.75f -> "خرج متعادل در محدوده امن"
-        rawRatio <= 0.98f -> "نزدیک به مرز درآمد ماه"
-        else -> "هزینه بیشتر از درآمد ماه!"
-    }
-    val statusColor = when {
-        rawRatio <= 0.55f -> palette.incomeColor
-        rawRatio <= 0.85f -> GoldAccent
-        else -> palette.expenseColor
-    }
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(148.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Canvas(modifier = Modifier.size(width = 230.dp, height = 136.dp)) {
-                val strokeW = 28.dp.toPx()
-                val arcSize = Size(size.width - strokeW, size.width - strokeW)
-                val topLeft = Offset(strokeW / 2f, size.height - arcSize.height / 2f - 8.dp.toPx())
-
-                val segments = listOf(
-                    palette.incomeColor,
-                    GoldAccent,
-                    palette.expenseColor,
-                    VioletAccent
-                )
-                val gap = 4f
-                val segSweep = (180f - gap * (segments.size - 1)) / segments.size
-                segments.forEachIndexed { i, color ->
-                    drawArc(
-                        color = color,
-                        startAngle = 180f + i * (segSweep + gap),
-                        sweepAngle = segSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeW, cap = StrokeCap.Butt)
-                    )
-                }
-
-                val pivot = Offset(
-                    topLeft.x + arcSize.width / 2f,
-                    topLeft.y + arcSize.height / 2f
-                )
-                val needleDeg = -90f + (rawRatio.coerceIn(0f, 1f) * 180f)
-                rotate(degrees = needleDeg, pivot = pivot) {
-                    val needlePath = Path().apply {
-                        moveTo(pivot.x - 5.dp.toPx(), pivot.y)
-                        lineTo(pivot.x, pivot.y - arcSize.height * 0.34f)
-                        lineTo(pivot.x + 5.dp.toPx(), pivot.y)
-                        close()
-                    }
-                    drawPath(needlePath, color = palette.textPrimary)
-                }
-                drawCircle(
-                    color = palette.textPrimary,
-                    radius = 9.dp.toPx(),
-                    center = pivot
-                )
-                drawCircle(
-                    color = palette.surface,
-                    radius = 4.dp.toPx(),
-                    center = pivot
-                )
-            }
-        }
-
-        val pct = (rawRatio * 100).toInt().coerceAtMost(999)
-        val pctStr = if (persianDigits) Formatters.toPersianDigits("$pct%") else "$pct%"
-        Text(
-            text = "نسبت خرج به درآمد: $pctStr",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = statusColor
-        )
-        Text(
-            text = statusText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.textSecondary
-        )
     }
 }
 

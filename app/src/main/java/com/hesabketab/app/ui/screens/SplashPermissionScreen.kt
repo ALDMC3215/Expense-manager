@@ -129,9 +129,9 @@ fun SplashPermissionScreen(
                 modifier = Modifier
                     .size(84.dp)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(
-                        Brush.linearGradient(listOf(palette.heroPurpleStart, palette.heroGoldEnd))
-                    ),
+                .background(
+                    Brush.linearGradient(listOf(palette.heroPurpleStart, palette.heroPurpleEnd))
+                ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

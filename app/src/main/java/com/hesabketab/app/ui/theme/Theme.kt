@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.sp
 import com.hesabketab.app.R
 
 enum class AppThemeStyle(val labelFa: String) {
-    SOFT_PASTEL("پاستل نرم"),
-    DARK_BENTO("دارک لوکس")
+    SOFT_PASTEL("روشن مدرن (بنفش)"),
+    DARK_BENTO("شب مدرن (دارک)")
 }
 
 val IranYekanFontFamily = FontFamily(
@@ -30,13 +30,13 @@ val IranYekanFontFamily = FontFamily(
     Font(R.font.iranyekan_extrabold, FontWeight.ExtraBold)
 )
 
-// Semantic Fintech Accents
-val IncomeGreen = Color(0xFF059669)
+// Semantic FinTech Accents aligned with modern purple aesthetic
+val IncomeGreen = Color(0xFF15803D)
 val ExpenseRed = Color(0xFFE11D48)
-val TransferBlue = Color(0xFF2563EB)
-val ReceivableTeal = Color(0xFF0D9488)
+val TransferBlue = Color(0xFF4F46E5)
+val ReceivableTeal = Color(0xFF0F766E)
 val DebtOrange = Color(0xFFD97706)
-val VioletAccent = Color(0xFF8B5CF6)
+val VioletAccent = Color(0xFF6938EF)
 val GoldAccent = Color(0xFFF59E0B)
 
 @Immutable
@@ -73,64 +73,64 @@ data class HesabPalette(
 
 private val SoftPastelPalette = HesabPalette(
     isDark = false,
-    background = Color(0xFFF7F5FC),
+    background = Color(0xFFF6F5FB),
     surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFF1ECFA),
-    cardBorder = Color(0xFFE5DCF5),
-    cardHighlightBorder = Color(0xFFD8CCF2),
-    textPrimary = Color(0xFF161124),
-    textSecondary = Color(0xFF56506B),
-    primaryAccent = Color(0xFF6D28D9),
-    secondaryAccent = Color(0xFFD97706),
-    incomeColor = Color(0xFF047857),
-    expenseColor = Color(0xFFDC2626),
+    surfaceElevated = Color(0xFFF1ECFE),
+    cardBorder = Color(0xFFEAE5F7),
+    cardHighlightBorder = Color(0xFFD6CAFA),
+    textPrimary = Color(0xFF17132B),
+    textSecondary = Color(0xFF76708E),
+    primaryAccent = Color(0xFF6938EF),
+    secondaryAccent = Color(0xFF8B5CF6),
+    incomeColor = Color(0xFF15803D),
+    expenseColor = Color(0xFFE11D48),
     receivableColor = Color(0xFF0F766E),
-    debtColor = Color(0xFFB45309),
-    transferColor = Color(0xFF1D4ED8),
-    dockBackground = Color(0xFF191030),
-    dockActivePill = Color(0xFFFFFFFF),
-    dockActiveIcon = Color(0xFF191030),
-    dockInactiveIcon = Color(0xFFB8AFD4),
-    heroPurpleStart = Color(0xFF8B5CF6),
-    heroPurpleEnd = Color(0xFF6D28D9),
-    heroGoldStart = Color(0xFFF59E0B),
-    heroGoldEnd = Color(0xFFEA580C),
-    pastelLavender = Color(0xFFEDE7FE),
+    debtColor = Color(0xFFD97706),
+    transferColor = Color(0xFF4F46E5),
+    dockBackground = Color(0xFFFFFFFF),
+    dockActivePill = Color(0xFF6938EF),
+    dockActiveIcon = Color(0xFF6938EF),
+    dockInactiveIcon = Color(0xFF8B84A3),
+    heroPurpleStart = Color(0xFF7E52FF),
+    heroPurpleEnd = Color(0xFF5324D4),
+    heroGoldStart = Color(0xFF9E77ED),
+    heroGoldEnd = Color(0xFF6938EF),
+    pastelLavender = Color(0xFFEFEAFE),
     pastelSky = Color(0xFFE0F2FE),
     pastelAmber = Color(0xFFFEF3C7),
     pastelRose = Color(0xFFFEE2E2),
-    pastelMint = Color(0xFFD1FAE5)
+    pastelMint = Color(0xFFDCFCE7)
 )
 
 private val DarkBentoPalette = HesabPalette(
     isDark = true,
-    background = Color(0xFF09090C),
-    surface = Color(0xFF14141A),
-    surfaceElevated = Color(0xFF1E1E27),
-    cardBorder = Color(0xFF2B2B38),
-    cardHighlightBorder = Color(0xFF3A3A4B),
-    textPrimary = Color(0xFFF8F8FC),
-    textSecondary = Color(0xFFA6A6BA),
-    primaryAccent = Color(0xFFFF633B),
-    secondaryAccent = Color(0xFFFBBF24),
+    background = Color(0xFF0D0B16),
+    surface = Color(0xFF161323),
+    surfaceElevated = Color(0xFF211C33),
+    cardBorder = Color(0xFF2C2643),
+    cardHighlightBorder = Color(0xFF44396B),
+    textPrimary = Color(0xFFF8F7FC),
+    textSecondary = Color(0xFFA7A0C0),
+    primaryAccent = Color(0xFF845EF7),
+    secondaryAccent = Color(0xFFA78BFA),
     incomeColor = Color(0xFF34D399),
-    expenseColor = Color(0xFFFF6E4A),
+    expenseColor = Color(0xFFFB7185),
     receivableColor = Color(0xFF2DD4BF),
     debtColor = Color(0xFFFBBF24),
-    transferColor = Color(0xFF60A5FA),
-    dockBackground = Color(0xFF191922),
-    dockActivePill = Color(0xFFFF5C35),
-    dockActiveIcon = Color(0xFFFFFFFF),
-    dockInactiveIcon = Color(0xFF9C9CB0),
-    heroPurpleStart = Color(0xFF7C3AED),
-    heroPurpleEnd = Color(0xFF5B21B6),
-    heroGoldStart = Color(0xFFEA580C),
-    heroGoldEnd = Color(0xFFD97706),
-    pastelLavender = Color(0xFF251E3B),
-    pastelSky = Color(0xFF15273B),
-    pastelAmber = Color(0xFF2E2212),
-    pastelRose = Color(0xFF2F191E),
-    pastelMint = Color(0xFF112C24)
+    transferColor = Color(0xFF818CF8),
+    dockBackground = Color(0xFF161323),
+    dockActivePill = Color(0xFF845EF7),
+    dockActiveIcon = Color(0xFFA78BFA),
+    dockInactiveIcon = Color(0xFF7E7799),
+    heroPurpleStart = Color(0xFF845EF7),
+    heroPurpleEnd = Color(0xFF4E26C8),
+    heroGoldStart = Color(0xFF9E77ED),
+    heroGoldEnd = Color(0xFF5F33E1),
+    pastelLavender = Color(0xFF261F3E),
+    pastelSky = Color(0xFF17273C),
+    pastelAmber = Color(0xFF2D2313),
+    pastelRose = Color(0xFF321A24),
+    pastelMint = Color(0xFF122C21)
 )
 
 val LocalHesabPalette = staticCompositionLocalOf { SoftPastelPalette }

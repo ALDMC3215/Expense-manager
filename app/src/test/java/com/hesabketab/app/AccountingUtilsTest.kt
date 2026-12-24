@@ -87,4 +87,10 @@ class AccountingUtilsTest {
         )
         assertNull(promo)
     }
+
+    @Test
+    fun formatters_compactMoneyWorks() {
+        assertEquals("۶۴۰ هـ", Formatters.formatCompactMoney(640_000L, CurrencyUnit.TOMAN, usePersianDigits = true))
+        assertEquals("2.5 م", Formatters.formatCompactMoney(2_500_000L, CurrencyUnit.TOMAN, usePersianDigits = false))
+    }
 }

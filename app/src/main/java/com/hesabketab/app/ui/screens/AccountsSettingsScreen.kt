@@ -1,5 +1,8 @@
 package com.hesabketab.app.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,12 +27,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -62,8 +73,10 @@ import com.hesabketab.app.data.model.CategoryEntity
 import com.hesabketab.app.data.model.CurrencyUnit
 import com.hesabketab.app.data.model.TransactionType
 import com.hesabketab.app.ui.components.BentoCard
+import com.hesabketab.app.ui.components.HeaderNotificationAndAvatar
 import com.hesabketab.app.ui.components.IconMapper
 import com.hesabketab.app.ui.components.MonthSelectorBar
+import com.hesabketab.app.ui.components.PersonMonogramAvatar
 import com.hesabketab.app.ui.components.StripedGradientProgressBar
 import com.hesabketab.app.ui.components.bounceClick
 import com.hesabketab.app.ui.theme.AppThemeStyle
@@ -75,6 +88,9 @@ import com.hesabketab.app.util.Formatters
 fun AccountsSettingsScreen(
     state: AccountingUiState,
     listState: LazyListState = rememberLazyListState(),
+    onBackHome: () -> Unit,
+    onOpenSmsInbox: () -> Unit,
+    onEditUserName: (String) -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSaveAccount: (AccountEntity) -> Unit,
@@ -91,8 +107,10 @@ fun AccountsSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
+    val context = LocalContext.current
     var subTab by remember { mutableIntStateOf(0) }
 
+    var showRenameDialog by remember { mutableStateOf(false) }
     var showAccountDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
     var showCategoryDialog by remember { mutableStateOf(false) }
@@ -101,43 +119,198 @@ fun AccountsSettingsScreen(
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "header", contentType = "header") {
-            Text(
-                text = "حساب‌ها، بودجه و تنظیمات",
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.textPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBackHome) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "بازگشت",
+                            tint = palette.textPrimary
+                        )
+                    }
+                    Text(
+                        text = "پروفایل و تنظیمات",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
+                    )
+                }
+
+                HeaderNotificationAndAvatar(
+                    userName = state.userName,
+                    unimportedSmsCount = state.unimportedSmsCount,
+                    persianDigits = state.usePersianDigits,
+                    useLightContent = false,
+                    onOpenSmsInbox = onOpenSmsInbox,
+                    onAvatarClick = { showRenameDialog = true }
+                )
+            }
+        }
+
+        // User Profile Card
+        item(key = "profile_card", contentType = "profile") {
+            BentoCard(
+                containerColor = palette.surface,
+                cornerRadius = 22.dp,
+                elevatedGlow = true,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PersonMonogramAvatar(
+                            name = state.userName,
+                            size = 54.dp,
+                            isPrimaryStyle = true
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = state.userName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "کل موجودی: ${Formatters.formatMoney(state.totalBalance, state.currencyUnit, state.usePersianDigits)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.pastelLavender,
+                            modifier = Modifier.clickable { showRenameDialog = true }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "ویرایش نام",
+                                tint = palette.primaryAccent,
+                                modifier = Modifier
+                                    .padding(9.dp)
+                                    .size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Bank SMS & Notification Auto-capture shortcuts
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = palette.pastelLavender,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onOpenSmsInbox)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sms,
+                                    contentDescription = null,
+                                    tint = palette.primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "صندوق پیامک بانکی",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.primaryAccent,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (state.hasNotificationAccess) palette.pastelMint else palette.pastelAmber,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: Exception) {
+                                    }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (state.hasNotificationAccess) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = if (state.hasNotificationAccess) palette.incomeColor else palette.debtColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (state.hasNotificationAccess) "اعلان بانکی فعال" else "فعال‌سازی اعلان",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (state.hasNotificationAccess) palette.incomeColor else palette.debtColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         item(key = "subtabs", contentType = "subtabs") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(palette.surface)
-                    .padding(5.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = palette.surface,
+                border = BorderStroke(1.dp, palette.cardBorder),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                listOf("حساب‌ها", "بودجه ماهانه", "ظاهر و بکاپ").forEachIndexed { idx, label ->
-                    val active = subTab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (active) palette.primaryAccent else Color.Transparent)
-                            .bounceClick(0.95f) { subTab = idx }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (active) Color.White else palette.textSecondary
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("حساب‌ها", "بودجه ماهانه", "ظاهر و بکاپ").forEachIndexed { idx, label ->
+                        val active = subTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(if (active) palette.primaryAccent else Color.Transparent)
+                                .bounceClick(0.95f) { subTab = idx }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) Color.White else palette.textSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -581,10 +754,42 @@ fun AccountsSettingsScreen(
             }
         )
     }
+
+    if (showRenameDialog) {
+        var draftName by remember(state.userName) { mutableStateOf(state.userName) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            containerColor = palette.surface,
+            title = { Text("نام نمایشی شما") },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    label = { Text("نام") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEditUserName(draftName)
+                    showRenameDialog = false
+                }) {
+                    Text("ذخیره", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("انصراف")
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun AccountEditorDialog(
+fun AccountEditorDialog(
     existing: AccountEntity?,
     currencyUnit: CurrencyUnit,
     onDismiss: () -> Unit,

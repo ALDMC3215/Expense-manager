@@ -1,6 +1,7 @@
 package com.hesabketab.app.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,15 +16,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Receipt
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,23 +52,23 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hesabketab.app.data.model.CurrencyUnit
-import com.hesabketab.app.ui.theme.GoldAccent
 import com.hesabketab.app.ui.theme.LocalHesabPalette
-import com.hesabketab.app.ui.theme.VioletAccent
 import com.hesabketab.app.util.Formatters
 import com.hesabketab.app.util.ReceiptManager
 
@@ -98,6 +104,7 @@ fun AnimatedMoneyText(
         style = style,
         color = color,
         maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
 }
@@ -106,7 +113,7 @@ fun AnimatedMoneyText(
 fun BentoCard(
     modifier: Modifier = Modifier,
     containerColor: Color? = null,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 22.dp,
     elevatedGlow: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
@@ -115,92 +122,149 @@ fun BentoCard(
     val bg = containerColor ?: palette.surface
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val borderColor = if (elevatedGlow) palette.cardHighlightBorder else palette.cardBorder
+    val elevation = if (!palette.isDark && bg == palette.surface) {
+        if (elevatedGlow) 5.dp else 2.dp
+    } else 0.dp
 
-    val baseMod = modifier
-        .clip(shape)
-        .background(bg)
-        .border(1.dp, borderColor, shape)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-
-    Box(modifier = baseMod, content = content)
+    Surface(
+        shape = shape,
+        color = bg,
+        shadowElevation = elevation,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+            content = content
+        )
+    }
 }
 
+/**
+ * Purple glossy FinTech card matching "Visa .... 4821 $5,240.00" in the user mockup.
+ */
 @Composable
-fun HeroPatternTile(
-    title: String,
-    subtitle: String,
-    startColor: Color,
-    endColor: Color,
-    icon: ImageVector,
+fun BankAccountHeroCard(
+    accountName: String,
+    cardLast4: String,
+    balanceToman: Long,
+    currencyUnit: CurrencyUnit,
+    persianDigits: Boolean,
+    isSelected: Boolean = false,
+    variantIndex: Int = 0,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalHesabPalette.current
     val shape = remember { RoundedCornerShape(22.dp) }
-    Box(
+    val maskedLast4 = remember(cardLast4, persianDigits) {
+        val raw = cardLast4.trim()
+        if (raw.isEmpty()) "" else {
+            val digits = if (persianDigits) Formatters.toPersianDigits(raw) else Formatters.toEnglishDigits(raw)
+            "•••• $digits"
+        }
+    }
+    val balanceText = remember(balanceToman, currencyUnit, persianDigits) {
+        Formatters.formatMoney(balanceToman, currencyUnit, persianDigits)
+    }
+
+    val startCol = when (variantIndex % 3) {
+        0 -> Color(0xFF7B4DFF)
+        1 -> Color(0xFF47378C)
+        else -> Color(0xFF5D3FD3)
+    }
+    val endCol = when (variantIndex % 3) {
+        0 -> Color(0xFF5124D4)
+        1 -> Color(0xFF281B59)
+        else -> Color(0xFF3E1EB8)
+    }
+
+    Surface(
+        shape = shape,
+        shadowElevation = if (palette.isDark) 0.dp else 6.dp,
+        border = if (isSelected) BorderStroke(2.dp, Color.White) else null,
         modifier = modifier
-            .height(118.dp)
-            .clip(shape)
-            .drawWithCache {
-                val grad = Brush.linearGradient(listOf(startColor, endColor))
-                val lineColor = Color.White.copy(alpha = 0.14f)
-                val circleColor = Color.White.copy(alpha = 0.11f)
-                val stroke = 1.8.dp.toPx()
-                onDrawBehind {
-                    drawRect(brush = grad)
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(size.width * 0.22f, 0f),
-                        end = Offset(size.width * 0.85f, size.height),
-                        strokeWidth = stroke
-                    )
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(0f, size.height * 0.65f),
-                        end = Offset(size.width, size.height * 0.18f),
-                        strokeWidth = stroke
-                    )
-                    drawCircle(
-                        color = circleColor,
-                        radius = size.height * 0.44f,
-                        center = Offset(size.width * 0.08f, size.height * 0.92f)
-                    )
-                }
-            }
+            .width(248.dp)
+            .height(132.dp)
             .clickable(onClick = onClick)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .drawWithCache {
+                    val bgBrush = Brush.linearGradient(
+                        colors = listOf(startCol, endCol),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height)
+                    )
+                    val glowCircle = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
+                        center = Offset(size.width * 0.65f, size.height * 0.25f),
+                        radius = size.width * 0.55f
+                    )
+                    val wavePath = Path().apply {
+                        moveTo(size.width * 0.35f, size.height)
+                        cubicTo(
+                            size.width * 0.55f, size.height * 0.45f,
+                            size.width * 0.85f, size.height * 0.80f,
+                            size.width, size.height * 0.28f
+                        )
+                        lineTo(size.width, size.height)
+                        close()
+                    }
+                    onDrawBehind {
+                        drawRect(brush = bgBrush)
+                        drawCircle(
+                            brush = glowCircle,
+                            radius = size.width * 0.55f,
+                            center = Offset(size.width * 0.65f, size.height * 0.25f)
+                        )
+                        drawPath(path = wavePath, color = Color.White.copy(alpha = 0.11f))
+                    }
+                }
+                .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .align(Alignment.TopStart),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = accountName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (maskedLast4.isNotEmpty()) {
+                        Text(
+                            text = maskedLast4,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.86f),
+                            maxLines = 1
+                        )
+                    }
+                }
+                ContactlessSymbol(modifier = Modifier.size(20.dp))
             }
-            Column {
+
+            Column(modifier = Modifier.align(Alignment.BottomStart)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.92f),
-                    maxLines = 1
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    text = balanceText,
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -208,12 +272,41 @@ fun HeroPatternTile(
 }
 
 @Composable
+private fun ContactlessSymbol(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.drawWithCache {
+            val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+            val color = Color.White.copy(alpha = 0.88f)
+            onDrawBehind {
+                val cx = size.width * 0.22f
+                val cy = size.height * 0.5f
+                listOf(0.28f, 0.48f, 0.68f).forEach { factor ->
+                    val r = size.width * factor
+                    drawArc(
+                        color = color,
+                        startAngle = -42f,
+                        sweepAngle = 84f,
+                        useCenter = false,
+                        topLeft = Offset(cx - r, cy - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = stroke
+                    )
+                }
+            }
+        }
+    )
+}
+
+/**
+ * Clean horizontal capsule progress bar matching "Monthly Balance 68%" in Screen 1.
+ */
+@Composable
 fun StripedGradientProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    height: Dp = 12.dp,
-    startColor: Color = VioletAccent,
-    endColor: Color = GoldAccent
+    height: Dp = 10.dp,
+    startColor: Color = Color(0xFF6938EF),
+    endColor: Color = Color(0xFFA78BFA)
 ) {
     val palette = LocalHesabPalette.current
     val clamped = progress.coerceIn(0f, 1f)
@@ -226,9 +319,6 @@ fun StripedGradientProgressBar(
             .background(palette.surfaceElevated)
             .drawWithCache {
                 val fillBrush = Brush.horizontalGradient(listOf(startColor, endColor))
-                val stripeColor = Color.White.copy(alpha = 0.22f)
-                val step = 12.dp.toPx()
-                val stripeStroke = 3.5.dp.toPx()
                 val radius = size.height / 2f
                 val fillPath = Path()
                 onDrawBehind {
@@ -245,18 +335,6 @@ fun StripedGradientProgressBar(
                             )
                         )
                         drawPath(path = fillPath, brush = fillBrush)
-                        clipPath(fillPath) {
-                            var x = -size.height
-                            while (x < fillWidth + size.height) {
-                                drawLine(
-                                    color = stripeColor,
-                                    start = Offset(x, size.height),
-                                    end = Offset(x + size.height * 0.85f, 0f),
-                                    strokeWidth = stripeStroke
-                                )
-                                x += step
-                            }
-                        }
                     }
                 }
             }
@@ -264,79 +342,196 @@ fun StripedGradientProgressBar(
 }
 
 @Composable
-fun Wallet3DIllustration(modifier: Modifier = Modifier) {
+fun HeaderNotificationAndAvatar(
+    userName: String,
+    unimportedSmsCount: Int,
+    persianDigits: Boolean,
+    useLightContent: Boolean = false,
+    onOpenSmsInbox: () -> Unit,
+    onAvatarClick: () -> Unit
+) {
+    val palette = LocalHesabPalette.current
+    val bellColor = if (useLightContent) Color.White else palette.textPrimary
+    val bellBg = if (useLightContent) Color.White.copy(alpha = 0.18f) else palette.surfaceElevated
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(bellBg)
+                .clickable(onClick = onOpenSmsInbox),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsNone,
+                contentDescription = "پیامک‌ها و اعلان‌های بانکی",
+                tint = bellColor,
+                modifier = Modifier.size(21.dp)
+            )
+            if (unimportedSmsCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(palette.expenseColor)
+                )
+            }
+        }
+
+        PersonMonogramAvatar(
+            name = userName,
+            size = 38.dp,
+            isPrimaryStyle = true,
+            borderColor = if (useLightContent) Color.White else palette.primaryAccent.copy(alpha = 0.45f),
+            onClick = onAvatarClick
+        )
+    }
+}
+
+@Composable
+fun PersonMonogramAvatar(
+    name: String,
+    size: Dp = 44.dp,
+    isPrimaryStyle: Boolean = false,
+    borderColor: Color? = null,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val trimmed = name.trim()
+    val letter = trimmed.firstOrNull()?.toString() ?: "ک"
+    val idx = (trimmed.hashCode().let { kotlin.math.abs(it) }) % 5
+    val bgBrush = remember(idx, isPrimaryStyle) {
+        if (isPrimaryStyle) {
+            Brush.linearGradient(listOf(Color(0xFF7B4DFF), Color(0xFF4F24C9)))
+        } else {
+            val pair = when (idx) {
+                0 -> Color(0xFF8B5CF6) to Color(0xFF6D28D9)
+                1 -> Color(0xFF0EA5E9) to Color(0xFF2563EB)
+                2 -> Color(0xFF10B981) to Color(0xFF059669)
+                3 -> Color(0xFFF59E0B) to Color(0xFFD97706)
+                else -> Color(0xFFEC4899) to Color(0xFFDB2777)
+            }
+            Brush.linearGradient(listOf(pair.first, pair.second))
+        }
+    }
+
     Box(
         modifier = modifier
-            .size(92.dp)
-            .drawWithCache {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val glowBrush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFFF9F1C).copy(alpha = 0.42f),
-                        Color(0xFF8B5CF6).copy(alpha = 0.20f),
-                        Color.Transparent
-                    ),
-                    center = Offset(cx, cy),
-                    radius = size.width * 0.56f
-                )
-                val purpleCardBrush = Brush.linearGradient(
-                    listOf(Color(0xFFA78BFA), Color(0xFF6D28D9))
-                )
-                val coralCardBrush = Brush.linearGradient(
-                    listOf(Color(0xFFFF7849), Color(0xFFFF4D6D))
-                )
-                val walletBodyBrush = Brush.linearGradient(
-                    listOf(Color(0xFFFDE047), Color(0xFFF59E0B), Color(0xFFEA580C))
-                )
-                val cardSize = Size(46.dp.toPx(), 30.dp.toPx())
-                val bodySize = Size(66.dp.toPx(), 44.dp.toPx())
-                val claspSize = Size(28.dp.toPx(), 18.dp.toPx())
+            .size(size)
+            .clip(CircleShape)
+            .background(bgBrush)
+            .then(
+                if (borderColor != null) Modifier.border(1.5.dp, borderColor, CircleShape)
+                else Modifier
+            )
+            .then(
+                if (onClick != null) Modifier.clickable(onClick = onClick)
+                else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White
+        )
+    }
+}
 
+/**
+ * Curved organic purple wave top header matching Screen 3 ("Send Money").
+ */
+@Composable
+fun PurpleWaveHeader(
+    title: String,
+    userName: String,
+    unimportedSmsCount: Int,
+    persianDigits: Boolean,
+    onBack: () -> Unit,
+    onOpenSmsInbox: () -> Unit,
+    onAvatarClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawWithCache {
+                val baseBrush = Brush.linearGradient(
+                    colors = listOf(Color(0xFF7E52FF), Color(0xFF5324D4)),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height)
+                )
+                val accentWave = Path().apply {
+                    moveTo(0f, size.height * 0.48f)
+                    cubicTo(
+                        size.width * 0.35f, size.height * 0.92f,
+                        size.width * 0.72f, size.height * 0.30f,
+                        size.width, size.height * 0.65f
+                    )
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                val bottomClip = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width, size.height - 22.dp.toPx())
+                    cubicTo(
+                        size.width * 0.68f, size.height + 10.dp.toPx(),
+                        size.width * 0.32f, size.height - 34.dp.toPx(),
+                        0f, size.height - 8.dp.toPx()
+                    )
+                    close()
+                }
                 onDrawBehind {
-                    drawCircle(brush = glowBrush, radius = size.width * 0.56f, center = Offset(cx, cy))
-                    rotate(degrees = -12f, pivot = Offset(cx, cy)) {
-                        drawRoundRect(
-                            brush = purpleCardBrush,
-                            topLeft = Offset(cx - 25.dp.toPx(), cy - 30.dp.toPx()),
-                            size = cardSize,
-                            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-                        )
+                    clipPath(bottomClip) {
+                        drawRect(brush = baseBrush)
+                        drawPath(path = accentWave, color = Color(0xFF4519B8).copy(alpha = 0.48f))
                     }
-                    rotate(degrees = 7f, pivot = Offset(cx, cy)) {
-                        drawRoundRect(
-                            brush = coralCardBrush,
-                            topLeft = Offset(cx - 17.dp.toPx(), cy - 26.dp.toPx()),
-                            size = cardSize,
-                            cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx())
-                        )
-                    }
-                    drawRoundRect(
-                        brush = walletBodyBrush,
-                        topLeft = Offset(cx - 33.dp.toPx(), cy - 14.dp.toPx()),
-                        size = bodySize,
-                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
-                    )
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.28f),
-                        topLeft = Offset(cx - 29.dp.toPx(), cy - 11.dp.toPx()),
-                        size = Size(58.dp.toPx(), 6.dp.toPx()),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                    )
-                    drawRoundRect(
-                        brush = purpleCardBrush,
-                        topLeft = Offset(cx + 8.dp.toPx(), cy - 1.dp.toPx()),
-                        size = claspSize,
-                        cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx())
-                    )
-                    drawCircle(
-                        color = Color(0xFFFDE047),
-                        radius = 4.dp.toPx(),
-                        center = Offset(cx + 17.dp.toPx(), cy + 8.dp.toPx())
-                    )
                 }
             }
-    )
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+            .padding(top = 10.dp, bottom = 30.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "بازگشت",
+                        tint = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+            HeaderNotificationAndAvatar(
+                userName = userName,
+                unimportedSmsCount = unimportedSmsCount,
+                persianDigits = persianDigits,
+                useLightContent = true,
+                onOpenSmsInbox = onOpenSmsInbox,
+                onAvatarClick = onAvatarClick
+            )
+        }
+    }
 }
 
 data class DockNavItem(
@@ -345,92 +540,70 @@ data class DockNavItem(
     val icon: ImageVector
 )
 
+/**
+ * Clean 4-tab FinTech Bottom Navigation Bar matching the mockup.
+ */
 @Composable
 fun FloatingPillBottomDock(
     items: List<DockNavItem>,
     selectedId: String,
     onSelect: (String) -> Unit,
-    onCreateClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val dockShape = remember { RoundedCornerShape(36.dp) }
-    val itemShape = remember { RoundedCornerShape(24.dp) }
-    val plusBrush = remember(palette.heroPurpleStart, palette.heroGoldEnd) {
-        Brush.linearGradient(listOf(palette.heroPurpleStart, palette.heroGoldEnd))
-    }
+    val activeBgShape = remember { RoundedCornerShape(12.dp) }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center
+    Surface(
+        color = palette.dockBackground,
+        shadowElevation = if (palette.isDark) 0.dp else 10.dp,
+        tonalElevation = 0.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Surface(
-            shape = dockShape,
-            color = palette.dockBackground,
-            tonalElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
-            )
-        ) {
+        Column {
+            HorizontalDivider(thickness = 1.dp, color = palette.cardBorder)
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(plusBrush)
-                        .clickable(onClick = onCreateClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "ثبت سریع",
-                        tint = Color.White,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(2.dp))
-
                 items.forEach { item ->
                     val selected = item.id == selectedId
-                    val pillColor = if (selected) palette.dockActivePill else Color.Transparent
-                    val contentColor = if (selected) palette.dockActiveIcon else palette.dockInactiveIcon
-
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .clip(itemShape)
-                            .background(pillColor)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable { onSelect(item.id) }
-                            .padding(
-                                horizontal = if (selected) 11.dp else 9.dp,
-                                vertical = 9.dp
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.label,
-                            tint = contentColor,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        if (selected) {
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = contentColor,
-                                maxLines = 1
+                        Box(
+                            modifier = Modifier
+                                .size(width = 42.dp, height = 30.dp)
+                                .clip(activeBgShape)
+                                .background(
+                                    if (selected) palette.dockActivePill else Color.Transparent
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = if (selected) Color.White else palette.dockInactiveIcon,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) palette.dockActiveIcon else palette.dockInactiveIcon,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -538,16 +711,14 @@ fun ReceiptPreviewDialog(
                             detectTapGestures(onTap = { zoomed = !zoomed })
                         }
                 )
+            } else {
+                Text(
+                    text = "در حال بارگذاری رسید...",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.align(Alignment.Center)
+                )
             }
-
-            Text(
-                text = "برای بزرگنمایی روی تصویر ضربه بزنید",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.78f),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 16.dp)
-            )
         }
     }
 }

@@ -64,4 +64,25 @@ object Formatters {
         }
         return "$prefix$num ${unit.labelFa}"
     }
+
+    fun formatCompactMoney(
+        amountInToman: Long,
+        unit: CurrencyUnit,
+        usePersianDigits: Boolean = true
+    ): String {
+        val scaled = kotlin.math.abs(amountInToman * unit.multiplier)
+        val raw = when {
+            scaled >= 1_000_000L -> {
+                val m = scaled / 1_000_000.0
+                val str = if (m % 1.0 == 0.0) "${m.toLong()} م" else String.format(Locale.US, "%.1f م", m)
+                str
+            }
+            scaled >= 1_000L -> {
+                val k = scaled / 1_000L
+                "$k هـ"
+            }
+            else -> scaled.toString()
+        }
+        return if (usePersianDigits) toPersianDigits(raw) else raw
+    }
 }

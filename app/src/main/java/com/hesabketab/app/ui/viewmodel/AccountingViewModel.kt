@@ -22,6 +22,7 @@ import com.hesabketab.app.sms.ParsedBankSms
 import com.hesabketab.app.sms.SmsInboxReader
 import com.hesabketab.app.sms.toParsedSms
 import com.hesabketab.app.ui.theme.AppThemeStyle
+import com.hesabketab.app.util.Formatters
 import com.hesabketab.app.util.JalaliDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Calendar
 
 data class AccountWithBalance(
     val account: AccountEntity,
@@ -53,6 +55,13 @@ data class MonthlyTrendItem(
     val expense: Long
 )
 
+data class DailySpendingItem(
+    val shortLabel: String,
+    val fullLabel: String,
+    val amount: Long,
+    val isHighlighted: Boolean = false
+)
+
 data class BudgetProgress(
     val budget: BudgetEntity,
     val category: CategoryEntity,
@@ -62,6 +71,7 @@ data class BudgetProgress(
 
 data class AccountingUiState(
     val selectedMonth: JalaliDate = JalaliDate.today().copy(day = 1),
+    val userName: String = "کاربر عزیز",
     val currencyUnit: CurrencyUnit = CurrencyUnit.TOMAN,
     val usePersianDigits: Boolean = true,
     val themeStyle: AppThemeStyle = AppThemeStyle.SOFT_PASTEL,
@@ -77,11 +87,15 @@ data class AccountingUiState(
     val knownPersonNames: List<String> = emptyList(),
     val monthlyIncome: Long = 0L,
     val monthlyExpense: Long = 0L,
+    val previousMonthExpense: Long = 0L,
+    val expenseDeltaPercent: Int? = null,
+    val dailySpending: List<DailySpendingItem> = emptyList(),
     val expenseBreakdown: List<CategoryBreakdown> = emptyList(),
     val monthlyTrend: List<MonthlyTrendItem> = emptyList(),
     val budgetProgressList: List<BudgetProgress> = emptyList(),
     val searchQuery: String = "",
     val filterType: TransactionType? = null,
+    val selectedAccountIdFilter: Long? = null,
     val hasSmsPermission: Boolean = false,
     val hasNotificationAccess: Boolean = false,
     val isLoadingSms: Boolean = false,
@@ -98,6 +112,9 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
     val repository = AccountingRepository(db)
 
     private val selectedMonth = MutableStateFlow(JalaliDate.today().copy(day = 1))
+    private val userName = MutableStateFlow(
+        prefs.getString("user_name", "کاربر عزیز")?.ifBlank { "کاربر عزیز" } ?: "کاربر عزیز"
+    )
     private val currencyUnit = MutableStateFlow(
         if (prefs.getString("currency", "TOMAN") == "RIAL") CurrencyUnit.RIAL else CurrencyUnit.TOMAN
     )
@@ -112,6 +129,7 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
     private val onboardingDone = MutableStateFlow(prefs.getBoolean("onboarding_done", false))
     private val searchQuery = MutableStateFlow("")
     private val filterType = MutableStateFlow<TransactionType?>(null)
+    private val selectedAccountIdFilter = MutableStateFlow<Long?>(null)
 
     private val hasSmsPermission = MutableStateFlow(checkSmsPermission())
     private val hasNotificationAccess = MutableStateFlow(checkNotificationListenerPermission())
@@ -227,29 +245,34 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
 
     private data class SettingsState(
         val month: JalaliDate,
+        val userName: String,
         val unit: CurrencyUnit,
         val persianDigits: Boolean,
         val theme: AppThemeStyle,
         val onboardingDone: Boolean,
         val query: String,
-        val typeFilter: TransactionType?
+        val typeFilter: TransactionType?,
+        val accountIdFilter: Long?
     )
 
     private val settingsFlow = combine(
-        combine(selectedMonth, currencyUnit, usePersianDigits, themeStyle, onboardingDone) { m, u, d, t, ob ->
-            Triple(m, u, Triple(d, t, ob))
+        combine(selectedMonth, userName, currencyUnit, usePersianDigits) { m, name, u, d ->
+            Triple(m, name, u to d)
         },
-        searchQuery,
-        filterType
-    ) { base, query, type ->
+        combine(themeStyle, onboardingDone, searchQuery, filterType, selectedAccountIdFilter) { t, ob, q, f, accF ->
+            Triple(t to ob, q, f to accF)
+        }
+    ) { left, right ->
         SettingsState(
-            month = base.first,
-            unit = base.second,
-            persianDigits = base.third.first,
-            theme = base.third.second,
-            onboardingDone = base.third.third,
-            query = query,
-            typeFilter = type
+            month = left.first,
+            userName = left.second,
+            unit = left.third.first,
+            persianDigits = left.third.second,
+            theme = right.first.first,
+            onboardingDone = right.first.second,
+            query = right.second,
+            typeFilter = right.third.first,
+            accountIdFilter = right.third.second
         )
     }
 
@@ -349,10 +372,74 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
                 .filter { it.type == TransactionType.EXPENSE }
                 .sumOf { it.amount }
 
+            val prevMonth = settings.month.previousMonth()
+            val (prevStart, prevEnd) = JalaliDate.monthBoundsMillis(prevMonth.year, prevMonth.month)
+            val prevMonthExpense = transactions
+                .filter { it.type == TransactionType.EXPENSE && it.timestamp in prevStart..prevEnd }
+                .sumOf { it.amount }
+            val deltaPct = if (prevMonthExpense > 0L) {
+                (((monthlyExpense - prevMonthExpense).toFloat() / prevMonthExpense.toFloat()) * 100f).toInt()
+            } else null
+
+            val today = JalaliDate.today()
+            val isCurrentMonth = settings.month.year == today.year && settings.month.month == today.month
+            val dailyList = if (isCurrentMonth) {
+                val cal = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val todayStart = cal.timeInMillis
+                val offsetFromSat = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.SATURDAY + 7) % 7
+                cal.add(Calendar.DAY_OF_MONTH, -offsetFromSat)
+                val shortNames = listOf("ش", "۱ش", "۲ش", "۳ش", "۴ش", "۵ش", "ج")
+                val fullNames = listOf("شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنج‌شنبه", "جمعه")
+                (0..6).map { idx ->
+                    val s = cal.timeInMillis
+                    val e = s + 86_399_999L
+                    val amt = transactions
+                        .filter { it.type == TransactionType.EXPENSE && it.timestamp in s..e }
+                        .sumOf { it.amount }
+                    cal.add(Calendar.DAY_OF_MONTH, 1)
+                    DailySpendingItem(
+                        shortLabel = shortNames[idx],
+                        fullLabel = fullNames[idx],
+                        amount = amt,
+                        isHighlighted = (s == todayStart)
+                    )
+                }
+            } else {
+                val totalDays = JalaliDate.daysInMonth(settings.month.year, settings.month.month)
+                val firstDay = (totalDays - 6).coerceAtLeast(1)
+                val rawItems = (firstDay..totalDays).map { day ->
+                    val d = JalaliDate(settings.month.year, settings.month.month, day)
+                    val s = d.toEpochMillis(hour = 0, minute = 0)
+                    val e = s + 86_399_999L
+                    val amt = monthTxAll
+                        .filter { it.type == TransactionType.EXPENSE && it.timestamp in s..e }
+                        .sumOf { it.amount }
+                    val dayStr = if (settings.persianDigits) Formatters.toPersianDigits(day.toString()) else day.toString()
+                    Triple(dayStr, d.formatFull(settings.persianDigits), amt)
+                }
+                val peakAmt = rawItems.maxOfOrNull { it.third } ?: 0L
+                rawItems.map { (shortLbl, fullLbl, amt) ->
+                    DailySpendingItem(
+                        shortLabel = shortLbl,
+                        fullLabel = fullLbl,
+                        amount = amt,
+                        isHighlighted = peakAmt > 0L && amt == peakAmt
+                    )
+                }
+            }
+
             val categoryMap = categories.associateBy { it.id }
 
             val filteredMonthlyTx = monthTxAll.filter { tx ->
                 val matchesType = settings.typeFilter == null || tx.type == settings.typeFilter
+                val matchesAcc = settings.accountIdFilter == null ||
+                    tx.accountId == settings.accountIdFilter ||
+                    tx.toAccountId == settings.accountIdFilter
                 val q = settings.query.trim()
                 val matchesQuery = q.isEmpty() ||
                     tx.title.contains(q, ignoreCase = true) ||
@@ -360,7 +447,7 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
                     tx.personName.contains(q, ignoreCase = true) ||
                     (tx.bankName?.contains(q, ignoreCase = true) == true) ||
                     (tx.categoryId?.let { categoryMap[it]?.name?.contains(q, ignoreCase = true) } == true)
-                matchesType && matchesQuery
+                matchesType && matchesAcc && matchesQuery
             }
 
             val debtAndReceivableList = transactions.filter {
@@ -418,6 +505,7 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
 
             AccountingUiState(
                 selectedMonth = settings.month,
+                userName = settings.userName,
                 currencyUnit = settings.unit,
                 usePersianDigits = settings.persianDigits,
                 themeStyle = settings.theme,
@@ -433,11 +521,15 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
                 knownPersonNames = dbData.persons,
                 monthlyIncome = monthlyIncome,
                 monthlyExpense = monthlyExpense,
+                previousMonthExpense = prevMonthExpense,
+                expenseDeltaPercent = deltaPct,
+                dailySpending = dailyList,
                 expenseBreakdown = expenseByCat,
                 monthlyTrend = trend,
                 budgetProgressList = budgetProgressList,
                 searchQuery = settings.query,
                 filterType = settings.typeFilter,
+                selectedAccountIdFilter = settings.accountIdFilter,
                 hasSmsPermission = smsState.hasPerm,
                 hasNotificationAccess = smsState.hasNotif,
                 isLoadingSms = smsState.loading,
@@ -451,11 +543,22 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AccountingUiState(
+            userName = prefs.getString("user_name", "کاربر عزیز")?.ifBlank { "کاربر عزیز" } ?: "کاربر عزیز",
             onboardingDone = prefs.getBoolean("onboarding_done", false),
             hasSmsPermission = checkSmsPermission(),
             hasNotificationAccess = checkNotificationListenerPermission()
         )
     )
+
+    fun setUserName(name: String) {
+        val cleaned = name.trim().ifBlank { "کاربر عزیز" }
+        userName.value = cleaned
+        prefs.edit().putString("user_name", cleaned).apply()
+    }
+
+    fun setAccountFilter(accountId: Long?) {
+        selectedAccountIdFilter.value = accountId
+    }
 
     fun previousMonth() {
         selectedMonth.value = selectedMonth.value.previousMonth()

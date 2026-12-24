@@ -121,16 +121,21 @@ fun TransactionRow(
         }
     }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(rowShape)
-            .background(palette.surface)
-            .border(1.dp, palette.cardBorder, rowShape)
-            .bounceClick(0.97f, onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = rowShape,
+        color = palette.surface,
+        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+        tonalElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.cardBorder),
+        modifier = modifier.fillMaxWidth()
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .bounceClick(0.97f, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -287,6 +292,7 @@ fun TransactionRow(
                     modifier = Modifier.size(18.dp)
                 )
             }
+        }
         }
     }
 }
