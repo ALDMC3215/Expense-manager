@@ -1,15 +1,15 @@
 package com.hesabketab.app
 
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.hesabketab.app.data.model.TransactionEntity
 import com.hesabketab.app.data.model.TransactionType
@@ -54,6 +58,7 @@ import com.hesabketab.app.ui.screens.AnalyticsScreen
 import com.hesabketab.app.ui.screens.DashboardScreen
 import com.hesabketab.app.ui.screens.DebtReceivableScreen
 import com.hesabketab.app.ui.screens.SmsInboxSheet
+import com.hesabketab.app.ui.screens.SplashPermissionScreen
 import com.hesabketab.app.ui.screens.TransactionsScreen
 import com.hesabketab.app.ui.theme.HesabKetabTheme
 import com.hesabketab.app.ui.theme.LocalHesabPalette
@@ -73,9 +78,42 @@ private enum class AppTab(val id: String, val label: String) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableNativeMaxRefreshRate()
         enableEdgeToEdge()
         setContent {
             HesabKetabRoot(activity = this)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableNativeMaxRefreshRate()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun enableNativeMaxRefreshRate() {
+        try {
+            val currentDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                windowManager.defaultDisplay
+            }
+            val currentMode = currentDisplay?.mode ?: return
+            val modes = currentDisplay.supportedModes ?: return
+            val bestMode = modes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate } ?: currentMode
+
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = bestMode.modeId
+                preferredRefreshRate = bestMode.refreshRate
+            }
+        } catch (_: Exception) {
         }
     }
 }
@@ -86,10 +124,19 @@ private fun HesabKetabRoot(
     vm: AccountingViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
-    HesabKetabTheme(
-        themeStyle = state.themeStyle,
-        fontStyle = state.fontStyle
-    ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshPermissionStates()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    HesabKetabTheme(themeStyle = state.themeStyle) {
         val isDark = LocalHesabPalette.current.isDark
         DisposableEffect(isDark) {
             activity.enableEdgeToEdge(
@@ -108,7 +155,16 @@ private fun HesabKetabRoot(
         }
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            HesabKetabMainScreen(vm = vm)
+            if (!state.onboardingDone) {
+                SplashPermissionScreen(
+                    state = state,
+                    onRefreshPermissions = vm::refreshPermissionStates,
+                    onSmsPermissionResult = vm::onSmsPermissionChanged,
+                    onContinueToApp = vm::completeOnboarding
+                )
+            } else {
+                HesabKetabMainScreen(vm = vm)
+            }
         }
     }
 }
@@ -122,6 +178,7 @@ private fun HesabKetabMainScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val stateHolder = rememberSaveableStateHolder()
 
     var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
     var showTransactionSheet by remember { mutableStateOf(false) }
@@ -130,7 +187,6 @@ private fun HesabKetabMainScreen(
     var showSmsInbox by remember { mutableStateOf(false) }
     var previewReceipt by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    // Preserve scroll positions seamlessly across tab switches
     val dashboardListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val txListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val debtsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -226,12 +282,9 @@ private fun HesabKetabMainScreen(
                 .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
 
-            Crossfade(
-                targetState = currentTab,
-                animationSpec = tween(durationMillis = 200),
-                label = "tabCrossfade"
-            ) { tab ->
-                when (tab) {
+            // Direct zero-overlap tab switching with SaveableStateProvider for 120Hz responsiveness
+            stateHolder.SaveableStateProvider(currentTab.id) {
+                when (currentTab) {
                     AppTab.DASHBOARD -> DashboardScreen(
                         state = state,
                         listState = dashboardListState,
@@ -254,18 +307,7 @@ private fun HesabKetabMainScreen(
                         onSeeDebts = { currentTab = AppTab.DEBTS },
                         onManageAccounts = { currentTab = AppTab.ACCOUNTS },
                         onReceiptClick = { path, title -> previewReceipt = path to title },
-                        onImportLiveSms = { sms ->
-                            val accId = state.accounts.firstOrNull()?.account?.id ?: 0L
-                            val catId = state.categories.firstOrNull {
-                                it.type == sms.suggestedType
-                            }?.id
-                            if (accId != 0L) {
-                                vm.quickImportSms(sms, sms.suggestedType, accId, catId)
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("پیامک با موفقیت ثبت شد")
-                                }
-                            }
-                        },
+                        onImportLiveSms = { showSmsInbox = true },
                         onDismissLiveSms = vm::dismissLiveSmsBanner,
                         modifier = contentModifier
                     )
@@ -336,7 +378,6 @@ private fun HesabKetabMainScreen(
                         onSaveBudget = vm::saveBudget,
                         onDeleteBudget = vm::deleteBudget,
                         onThemeStyleChange = vm::setThemeStyle,
-                        onFontStyleChange = vm::setFontStyle,
                         onCurrencyChange = vm::setCurrencyUnit,
                         onPersianDigitsChange = vm::setUsePersianDigits,
                         onExportCsv = { exportCsvLauncher.launch("hesab_ketab_transactions.csv") },
@@ -393,10 +434,11 @@ private fun HesabKetabMainScreen(
             onRefreshSms = vm::refreshBankSmsInbox,
             onLoadSamples = vm::loadSampleSmsForPreview,
             onParsePastedSms = vm::parsePastedSms,
-            onImportSms = { sms, type, accId, catId ->
-                vm.quickImportSms(sms, type, accId, catId)
+            onDismissBankSms = vm::dismissBankSms,
+            onImportEvent = { sms, type, accId, catId, customTitle, personName ->
+                vm.importBankEvent(sms, type, accId, catId, customTitle, personName)
                 scope.launch {
-                    snackbarHostState.showSnackbar("تراکنش پیامکی با موفقیت ثبت شد")
+                    snackbarHostState.showSnackbar("در لیست اصلی ثبت شد ✓")
                 }
             }
         )

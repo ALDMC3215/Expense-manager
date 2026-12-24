@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,9 +20,10 @@ import com.hesabketab.app.sms.BankSmsParser
 import com.hesabketab.app.sms.LiveSmsBus
 import com.hesabketab.app.sms.ParsedBankSms
 import com.hesabketab.app.sms.SmsInboxReader
-import com.hesabketab.app.ui.theme.AppFontStyle
+import com.hesabketab.app.sms.toParsedSms
 import com.hesabketab.app.ui.theme.AppThemeStyle
 import com.hesabketab.app.util.JalaliDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AccountWithBalance(
     val account: AccountEntity,
@@ -62,7 +65,7 @@ data class AccountingUiState(
     val currencyUnit: CurrencyUnit = CurrencyUnit.TOMAN,
     val usePersianDigits: Boolean = true,
     val themeStyle: AppThemeStyle = AppThemeStyle.SOFT_PASTEL,
-    val fontStyle: AppFontStyle = AppFontStyle.MIKHAK,
+    val onboardingDone: Boolean = false,
     val accounts: List<AccountWithBalance> = emptyList(),
     val totalBalance: Long = 0L,
     val categories: List<CategoryEntity> = emptyList(),
@@ -80,6 +83,7 @@ data class AccountingUiState(
     val searchQuery: String = "",
     val filterType: TransactionType? = null,
     val hasSmsPermission: Boolean = false,
+    val hasNotificationAccess: Boolean = false,
     val isLoadingSms: Boolean = false,
     val parsedSmsList: List<ParsedBankSms> = emptyList(),
     val importedSmsKeys: Set<String> = emptySet(),
@@ -105,19 +109,14 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
             AppThemeStyle.SOFT_PASTEL
         }
     )
-    private val fontStyle = MutableStateFlow(
-        if (prefs.getString("font_style", AppFontStyle.MIKHAK.name) == AppFontStyle.ESTEDAD.name) {
-            AppFontStyle.ESTEDAD
-        } else {
-            AppFontStyle.MIKHAK
-        }
-    )
+    private val onboardingDone = MutableStateFlow(prefs.getBoolean("onboarding_done", false))
     private val searchQuery = MutableStateFlow("")
     private val filterType = MutableStateFlow<TransactionType?>(null)
 
     private val hasSmsPermission = MutableStateFlow(checkSmsPermission())
+    private val hasNotificationAccess = MutableStateFlow(checkNotificationListenerPermission())
     private val isLoadingSms = MutableStateFlow(false)
-    private val parsedSmsList = MutableStateFlow<List<ParsedBankSms>>(emptyList())
+    private val deviceSmsList = MutableStateFlow<List<ParsedBankSms>>(emptyList())
     private val latestLiveSms = MutableStateFlow<ParsedBankSms?>(null)
 
     init {
@@ -127,7 +126,6 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             LiveSmsBus.incoming.collect { sms ->
                 latestLiveSms.value = sms
-                parsedSmsList.value = listOf(sms) + parsedSmsList.value.filterNot { it.sourceKey == sms.sourceKey }
             }
         }
     }
@@ -138,6 +136,30 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
             ctx,
             Manifest.permission.READ_SMS
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun checkNotificationListenerPermission(): Boolean {
+        val ctx = getApplication<Application>()
+        return NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+    }
+
+    fun refreshPermissionStates() {
+        val smsGranted = checkSmsPermission()
+        val notifGranted = checkNotificationListenerPermission()
+        val changedToGranted = !hasSmsPermission.value && smsGranted
+        hasSmsPermission.value = smsGranted
+        hasNotificationAccess.value = notifGranted
+        if (changedToGranted || (smsGranted && deviceSmsList.value.isEmpty())) {
+            refreshBankSmsInbox()
+        }
+    }
+
+    fun completeOnboarding() {
+        onboardingDone.value = true
+        prefs.edit().putBoolean("onboarding_done", true).apply()
+        if (checkSmsPermission()) {
+            refreshBankSmsInbox()
+        }
     }
 
     fun onSmsPermissionChanged(granted: Boolean) {
@@ -157,16 +179,16 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             isLoadingSms.value = true
             val list = SmsInboxReader.readBankMessages(ctx)
-            parsedSmsList.value = list
+            deviceSmsList.value = list
             isLoadingSms.value = false
         }
     }
 
     fun loadSampleSmsForPreview() {
         val samples = BankSmsParser.sampleMessages()
-        val existingKeys = parsedSmsList.value.map { it.sourceKey }.toSet()
-        val merged = parsedSmsList.value + samples.filterNot { it.sourceKey in existingKeys }
-        parsedSmsList.value = merged.sortedByDescending { it.timestamp }
+        viewModelScope.launch(Dispatchers.IO) {
+            samples.forEach { repository.savePendingBankEvent(it.toEntity()) }
+        }
     }
 
     fun parsePastedSms(text: String): ParsedBankSms? {
@@ -174,12 +196,25 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
             sender = "پیامک دستی",
             body = text,
             timestamp = System.currentTimeMillis(),
-            idHint = "manual_${text.hashCode()}_${System.currentTimeMillis() / 1000}"
+            idHint = "manual_${text.hashCode()}_${System.currentTimeMillis() / 1000}",
+            sourceChannel = "پیامک",
+            requireBalanceKeyword = false
         )
         if (parsed != null) {
-            parsedSmsList.value = listOf(parsed) + parsedSmsList.value
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.savePendingBankEvent(parsed.toEntity())
+            }
         }
         return parsed
+    }
+
+    fun dismissBankSms(sourceKey: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.dismissBankEvent(sourceKey)
+        }
+        if (latestLiveSms.value?.sourceKey == sourceKey) {
+            latestLiveSms.value = null
+        }
     }
 
     fun dismissLiveSmsBanner() {
@@ -195,14 +230,14 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
         val unit: CurrencyUnit,
         val persianDigits: Boolean,
         val theme: AppThemeStyle,
-        val font: AppFontStyle,
+        val onboardingDone: Boolean,
         val query: String,
         val typeFilter: TransactionType?
     )
 
     private val settingsFlow = combine(
-        combine(selectedMonth, currencyUnit, usePersianDigits, themeStyle, fontStyle) { m, u, d, t, f ->
-            Triple(m, u, Triple(d, t, f))
+        combine(selectedMonth, currencyUnit, usePersianDigits, themeStyle, onboardingDone) { m, u, d, t, ob ->
+            Triple(m, u, Triple(d, t, ob))
         },
         searchQuery,
         filterType
@@ -212,7 +247,7 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
             unit = base.second,
             persianDigits = base.third.first,
             theme = base.third.second,
-            font = base.third.third,
+            onboardingDone = base.third.third,
             query = query,
             typeFilter = type
         )
@@ -220,20 +255,34 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
 
     private data class SmsState(
         val hasPerm: Boolean,
+        val hasNotif: Boolean,
         val loading: Boolean,
-        val smsList: List<ParsedBankSms>,
+        val mergedEvents: List<ParsedBankSms>,
         val importedKeys: Set<String>,
         val liveSms: ParsedBankSms?
     )
 
     private val smsFlow = combine(
-        hasSmsPermission,
-        isLoadingSms,
-        parsedSmsList,
-        repository.observeImportedSmsKeys(),
-        latestLiveSms
-    ) { hasPerm, loading, list, keys, live ->
-        SmsState(hasPerm, loading, list, keys.toSet(), live)
+        combine(hasSmsPermission, hasNotificationAccess, isLoadingSms) { p, n, l -> Triple(p, n, l) },
+        deviceSmsList,
+        repository.observePendingBankEvents(),
+        combine(repository.observeImportedSmsKeys(), repository.observeDismissedSmsKeys(), latestLiveSms) { imp, dis, live ->
+            Triple(imp.toSet(), dis.toSet(), live)
+        }
+    ) { flags, devSms, pendingEntities, keysTriple ->
+        val (impKeys, disKeys, liveSms) = keysTriple
+        val pendingParsed = pendingEntities.map { it.toParsedSms() }
+        val map = LinkedHashMap<String, ParsedBankSms>()
+        for (item in pendingParsed) {
+            if (item.sourceKey !in disKeys) map[item.sourceKey] = item
+        }
+        for (item in devSms) {
+            if (item.sourceKey !in disKeys && item.sourceKey !in map) {
+                map[item.sourceKey] = item
+            }
+        }
+        val merged = map.values.sortedByDescending { it.timestamp }
+        SmsState(flags.first, flags.second, flags.third, merged, impKeys, liveSms)
     }
 
     private data class DbDataState(
@@ -259,149 +308,153 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
         dbDataFlow,
         smsFlow
     ) { settings, dbData, smsState ->
-        val accounts = dbData.accounts
-        val categories = dbData.categories
-        val transactions = dbData.transactions
-        val budgets = dbData.budgets
+        withContext(Dispatchers.Default) {
+            val accounts = dbData.accounts
+            val categories = dbData.categories
+            val transactions = dbData.transactions
+            val budgets = dbData.budgets
 
-        val accountsWithBalance = accounts.map { acc ->
-            var balance = acc.initialBalance
-            for (tx in transactions) {
-                when (tx.type) {
-                    TransactionType.INCOME -> if (tx.accountId == acc.id) balance += tx.amount
-                    TransactionType.EXPENSE -> if (tx.accountId == acc.id) balance -= tx.amount
-                    TransactionType.TRANSFER -> {
-                        if (tx.accountId == acc.id) balance -= tx.amount
-                        if (tx.toAccountId == acc.id) balance += tx.amount
-                    }
-                    TransactionType.RECEIVABLE -> {
-                        if (tx.affectsBalance && tx.accountId == acc.id) balance -= tx.amount
-                    }
-                    TransactionType.DEBT -> {
-                        if (tx.affectsBalance && tx.accountId == acc.id) balance += tx.amount
+            val accountsWithBalance = accounts.map { acc ->
+                var balance = acc.initialBalance
+                for (tx in transactions) {
+                    when (tx.type) {
+                        TransactionType.INCOME -> if (tx.accountId == acc.id) balance += tx.amount
+                        TransactionType.EXPENSE -> if (tx.accountId == acc.id) balance -= tx.amount
+                        TransactionType.TRANSFER -> {
+                            if (tx.accountId == acc.id) balance -= tx.amount
+                            if (tx.toAccountId == acc.id) balance += tx.amount
+                        }
+                        TransactionType.RECEIVABLE -> {
+                            if (tx.affectsBalance && tx.accountId == acc.id) balance -= tx.amount
+                        }
+                        TransactionType.DEBT -> {
+                            if (tx.affectsBalance && tx.accountId == acc.id) balance += tx.amount
+                        }
                     }
                 }
+                AccountWithBalance(acc, balance)
             }
-            AccountWithBalance(acc, balance)
-        }
-        val totalBalance = accountsWithBalance.sumOf { it.balance }
+            val totalBalance = accountsWithBalance.sumOf { it.balance }
 
-        val (startMillis, endMillis) = JalaliDate.monthBoundsMillis(
-            settings.month.year,
-            settings.month.month
-        )
-        val monthTxAll = transactions.filter { it.timestamp in startMillis..endMillis }
+            val (startMillis, endMillis) = JalaliDate.monthBoundsMillis(
+                settings.month.year,
+                settings.month.month
+            )
+            val monthTxAll = transactions.filter { it.timestamp in startMillis..endMillis }
 
-        val monthlyIncome = monthTxAll
-            .filter { it.type == TransactionType.INCOME }
-            .sumOf { it.amount }
-        val monthlyExpense = monthTxAll
-            .filter { it.type == TransactionType.EXPENSE }
-            .sumOf { it.amount }
+            val monthlyIncome = monthTxAll
+                .filter { it.type == TransactionType.INCOME }
+                .sumOf { it.amount }
+            val monthlyExpense = monthTxAll
+                .filter { it.type == TransactionType.EXPENSE }
+                .sumOf { it.amount }
 
-        val categoryMap = categories.associateBy { it.id }
+            val categoryMap = categories.associateBy { it.id }
 
-        val filteredMonthlyTx = monthTxAll.filter { tx ->
-            val matchesType = settings.typeFilter == null || tx.type == settings.typeFilter
-            val q = settings.query.trim()
-            val matchesQuery = q.isEmpty() ||
-                tx.title.contains(q, ignoreCase = true) ||
-                tx.note.contains(q, ignoreCase = true) ||
-                tx.personName.contains(q, ignoreCase = true) ||
-                (tx.bankName?.contains(q, ignoreCase = true) == true) ||
-                (tx.categoryId?.let { categoryMap[it]?.name?.contains(q, ignoreCase = true) } == true)
-            matchesType && matchesQuery
-        }
-
-        val debtAndReceivableList = transactions.filter {
-            it.type == TransactionType.RECEIVABLE || it.type == TransactionType.DEBT
-        }
-        val openReceivablesTotal = debtAndReceivableList
-            .filter { it.type == TransactionType.RECEIVABLE && !it.isSettled }
-            .sumOf { it.amount }
-        val openDebtsTotal = debtAndReceivableList
-            .filter { it.type == TransactionType.DEBT && !it.isSettled }
-            .sumOf { it.amount }
-
-        // Category breakdown for expenses in selected month
-        val expenseByCat = monthTxAll
-            .filter { it.type == TransactionType.EXPENSE && it.categoryId != null }
-            .groupBy { it.categoryId!! }
-            .mapNotNull { (catId, txs) ->
-                val cat = categoryMap[catId] ?: return@mapNotNull null
-                val sum = txs.sumOf { it.amount }
-                val pct = if (monthlyExpense > 0) sum.toFloat() / monthlyExpense.toFloat() else 0f
-                CategoryBreakdown(cat, sum, pct)
+            val filteredMonthlyTx = monthTxAll.filter { tx ->
+                val matchesType = settings.typeFilter == null || tx.type == settings.typeFilter
+                val q = settings.query.trim()
+                val matchesQuery = q.isEmpty() ||
+                    tx.title.contains(q, ignoreCase = true) ||
+                    tx.note.contains(q, ignoreCase = true) ||
+                    tx.personName.contains(q, ignoreCase = true) ||
+                    (tx.bankName?.contains(q, ignoreCase = true) == true) ||
+                    (tx.categoryId?.let { categoryMap[it]?.name?.contains(q, ignoreCase = true) } == true)
+                matchesType && matchesQuery
             }
-            .sortedByDescending { it.totalAmount }
 
-        // 6-month trend ending at selectedMonth
-        val trendMonths = mutableListOf<JalaliDate>()
-        var cursor = settings.month
-        repeat(6) {
-            trendMonths.add(0, cursor)
-            cursor = cursor.previousMonth()
-        }
-        val trend = trendMonths.map { m ->
-            val (s, e) = JalaliDate.monthBoundsMillis(m.year, m.month)
-            val mTxs = transactions.filter { it.timestamp in s..e }
-            MonthlyTrendItem(
-                year = m.year,
-                month = m.month,
-                monthLabel = m.monthName(),
-                income = mTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
-                expense = mTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+            val debtAndReceivableList = transactions.filter {
+                it.type == TransactionType.RECEIVABLE || it.type == TransactionType.DEBT
+            }
+            val openReceivablesTotal = debtAndReceivableList
+                .filter { it.type == TransactionType.RECEIVABLE && !it.isSettled }
+                .sumOf { it.amount }
+            val openDebtsTotal = debtAndReceivableList
+                .filter { it.type == TransactionType.DEBT && !it.isSettled }
+                .sumOf { it.amount }
+
+            val expenseByCat = monthTxAll
+                .filter { it.type == TransactionType.EXPENSE && it.categoryId != null }
+                .groupBy { it.categoryId!! }
+                .mapNotNull { (catId, txs) ->
+                    val cat = categoryMap[catId] ?: return@mapNotNull null
+                    val sum = txs.sumOf { it.amount }
+                    val pct = if (monthlyExpense > 0) sum.toFloat() / monthlyExpense.toFloat() else 0f
+                    CategoryBreakdown(cat, sum, pct)
+                }
+                .sortedByDescending { it.totalAmount }
+
+            val trendMonths = mutableListOf<JalaliDate>()
+            var cursor = settings.month
+            repeat(6) {
+                trendMonths.add(0, cursor)
+                cursor = cursor.previousMonth()
+            }
+            val trend = trendMonths.map { m ->
+                val (s, e) = JalaliDate.monthBoundsMillis(m.year, m.month)
+                val mTxs = transactions.filter { it.timestamp in s..e }
+                MonthlyTrendItem(
+                    year = m.year,
+                    month = m.month,
+                    monthLabel = m.monthName(),
+                    income = mTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount },
+                    expense = mTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                )
+            }
+
+            val spentByCat = monthTxAll
+                .filter { it.type == TransactionType.EXPENSE && it.categoryId != null }
+                .groupBy { it.categoryId!! }
+                .mapValues { (_, list) -> list.sumOf { it.amount } }
+
+            val budgetProgressList = budgets.mapNotNull { b ->
+                val cat = categoryMap[b.categoryId] ?: return@mapNotNull null
+                val spent = spentByCat[b.categoryId] ?: 0L
+                val prog = if (b.limitAmount > 0) spent.toFloat() / b.limitAmount.toFloat() else 0f
+                BudgetProgress(b, cat, spent, prog)
+            }.sortedByDescending { it.progress }
+
+            val unimportedCount = smsState.mergedEvents.count { it.sourceKey !in smsState.importedKeys }
+
+            AccountingUiState(
+                selectedMonth = settings.month,
+                currencyUnit = settings.unit,
+                usePersianDigits = settings.persianDigits,
+                themeStyle = settings.theme,
+                onboardingDone = settings.onboardingDone,
+                accounts = accountsWithBalance,
+                totalBalance = totalBalance,
+                categories = categories,
+                allTransactions = transactions,
+                monthlyTransactions = filteredMonthlyTx,
+                debtAndReceivableTransactions = debtAndReceivableList,
+                openReceivablesTotal = openReceivablesTotal,
+                openDebtsTotal = openDebtsTotal,
+                knownPersonNames = dbData.persons,
+                monthlyIncome = monthlyIncome,
+                monthlyExpense = monthlyExpense,
+                expenseBreakdown = expenseByCat,
+                monthlyTrend = trend,
+                budgetProgressList = budgetProgressList,
+                searchQuery = settings.query,
+                filterType = settings.typeFilter,
+                hasSmsPermission = smsState.hasPerm,
+                hasNotificationAccess = smsState.hasNotif,
+                isLoadingSms = smsState.loading,
+                parsedSmsList = smsState.mergedEvents,
+                importedSmsKeys = smsState.importedKeys,
+                unimportedSmsCount = unimportedCount,
+                latestLiveSms = smsState.liveSms
             )
         }
-
-        // Budget progress
-        val spentByCat = monthTxAll
-            .filter { it.type == TransactionType.EXPENSE && it.categoryId != null }
-            .groupBy { it.categoryId!! }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-
-        val budgetProgressList = budgets.mapNotNull { b ->
-            val cat = categoryMap[b.categoryId] ?: return@mapNotNull null
-            val spent = spentByCat[b.categoryId] ?: 0L
-            val prog = if (b.limitAmount > 0) spent.toFloat() / b.limitAmount.toFloat() else 0f
-            BudgetProgress(b, cat, spent, prog)
-        }.sortedByDescending { it.progress }
-
-        val unimportedCount = smsState.smsList.count { it.sourceKey !in smsState.importedKeys }
-
-        AccountingUiState(
-            selectedMonth = settings.month,
-            currencyUnit = settings.unit,
-            usePersianDigits = settings.persianDigits,
-            themeStyle = settings.theme,
-            fontStyle = settings.font,
-            accounts = accountsWithBalance,
-            totalBalance = totalBalance,
-            categories = categories,
-            allTransactions = transactions,
-            monthlyTransactions = filteredMonthlyTx,
-            debtAndReceivableTransactions = debtAndReceivableList,
-            openReceivablesTotal = openReceivablesTotal,
-            openDebtsTotal = openDebtsTotal,
-            knownPersonNames = dbData.persons,
-            monthlyIncome = monthlyIncome,
-            monthlyExpense = monthlyExpense,
-            expenseBreakdown = expenseByCat,
-            monthlyTrend = trend,
-            budgetProgressList = budgetProgressList,
-            searchQuery = settings.query,
-            filterType = settings.typeFilter,
-            hasSmsPermission = smsState.hasPerm,
-            isLoadingSms = smsState.loading,
-            parsedSmsList = smsState.smsList,
-            importedSmsKeys = smsState.importedKeys,
-            unimportedSmsCount = unimportedCount,
-            latestLiveSms = smsState.liveSms
-        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AccountingUiState()
+        initialValue = AccountingUiState(
+            onboardingDone = prefs.getBoolean("onboarding_done", false),
+            hasSmsPermission = checkSmsPermission(),
+            hasNotificationAccess = checkNotificationListenerPermission()
+        )
     )
 
     fun previousMonth() {
@@ -410,10 +463,6 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun nextMonth() {
         selectedMonth.value = selectedMonth.value.nextMonth()
-    }
-
-    fun setMonth(year: Int, month: Int) {
-        selectedMonth.value = JalaliDate(year, month, 1)
     }
 
     fun setSearchQuery(query: String) {
@@ -448,35 +497,36 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
         prefs.edit().putString("theme_style", style.name).apply()
     }
 
-    fun setFontStyle(style: AppFontStyle) {
-        fontStyle.value = style
-        prefs.edit().putString("font_style", style.name).apply()
-    }
-
     fun saveTransaction(tx: TransactionEntity) {
         viewModelScope.launch { repository.saveTransaction(tx) }
     }
 
-    fun quickImportSms(
+    fun importBankEvent(
         sms: ParsedBankSms,
         targetType: TransactionType,
         accountId: Long,
         categoryId: Long?,
+        customTitle: String = "",
         personName: String = ""
     ) {
+        val finalTitle = when {
+            customTitle.isNotBlank() -> customTitle.trim()
+            targetType == TransactionType.RECEIVABLE && personName.isNotBlank() -> "طلب از ${personName.trim()}"
+            else -> sms.suggestedTitle
+        }
         viewModelScope.launch {
             repository.saveTransaction(
                 TransactionEntity(
                     type = targetType,
                     amount = sms.amountInToman,
-                    title = sms.suggestedTitle,
+                    title = finalTitle,
                     note = sms.rawBody,
-                    categoryId = categoryId,
+                    categoryId = if (targetType == TransactionType.RECEIVABLE) null else categoryId,
                     accountId = accountId,
                     timestamp = sms.timestamp,
                     createdAt = System.currentTimeMillis(),
-                    personName = personName,
-                    affectsBalance = targetType != TransactionType.RECEIVABLE && targetType != TransactionType.DEBT,
+                    personName = personName.trim(),
+                    affectsBalance = true, // Actual money movement happened on the bank SMS/notification
                     smsSourceKey = sms.sourceKey,
                     bankName = sms.bankName
                 )
@@ -511,10 +561,6 @@ class AccountingViewModel(application: Application) : AndroidViewModel(applicati
 
     fun saveCategory(category: CategoryEntity) {
         viewModelScope.launch { repository.saveCategory(category) }
-    }
-
-    fun deleteCategory(category: CategoryEntity) {
-        viewModelScope.launch { repository.deleteCategory(category) }
     }
 
     fun saveBudget(categoryId: Long, limitAmount: Long) {

@@ -5,6 +5,8 @@ import com.hesabketab.app.data.db.AppDatabase
 import com.hesabketab.app.data.model.AccountEntity
 import com.hesabketab.app.data.model.BudgetEntity
 import com.hesabketab.app.data.model.CategoryEntity
+import com.hesabketab.app.data.model.DismissedSmsEntity
+import com.hesabketab.app.data.model.PendingBankEventEntity
 import com.hesabketab.app.data.model.TransactionEntity
 import com.hesabketab.app.data.model.TransactionType
 import com.hesabketab.app.util.JalaliDate
@@ -17,11 +19,14 @@ class AccountingRepository(private val db: AppDatabase) {
     private val categoryDao = db.categoryDao()
     private val transactionDao = db.transactionDao()
     private val budgetDao = db.budgetDao()
+    private val bankEventDao = db.bankEventDao()
 
     fun observeAccounts(): Flow<List<AccountEntity>> = accountDao.observeAll()
     fun observeCategories(): Flow<List<CategoryEntity>> = categoryDao.observeAll()
     fun observeTransactions(): Flow<List<TransactionEntity>> = transactionDao.observeAll()
     fun observeImportedSmsKeys(): Flow<List<String>> = transactionDao.observeImportedSmsKeys()
+    fun observeDismissedSmsKeys(): Flow<List<String>> = bankEventDao.observeDismissedKeys()
+    fun observePendingBankEvents(): Flow<List<PendingBankEventEntity>> = bankEventDao.observePendingEvents()
     fun observePersonNames(): Flow<List<String>> = transactionDao.observePersonNames()
     fun observeBudgets(year: Int, month: Int): Flow<List<BudgetEntity>> =
         budgetDao.observeByMonth(year, month)
@@ -41,10 +46,27 @@ class AccountingRepository(private val db: AppDatabase) {
     suspend fun deleteCategory(category: CategoryEntity) = categoryDao.delete(category)
 
     suspend fun saveTransaction(tx: TransactionEntity): Long {
-        return if (tx.id == 0L) transactionDao.insert(tx)
-        else {
-            transactionDao.update(tx)
-            tx.id
+        return db.withTransaction {
+            val id = if (tx.id == 0L) transactionDao.insert(tx)
+            else {
+                transactionDao.update(tx)
+                tx.id
+            }
+            if (!tx.smsSourceKey.isNullOrBlank()) {
+                bankEventDao.deletePendingByKey(tx.smsSourceKey)
+            }
+            id
+        }
+    }
+
+    suspend fun savePendingBankEvent(event: PendingBankEventEntity) {
+        bankEventDao.insertPending(event)
+    }
+
+    suspend fun dismissBankEvent(sourceKey: String) {
+        db.withTransaction {
+            bankEventDao.deletePendingByKey(sourceKey)
+            bankEventDao.insertDismissed(DismissedSmsEntity(sourceKey = sourceKey))
         }
     }
 

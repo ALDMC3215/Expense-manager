@@ -108,3 +108,26 @@ data class BudgetEntity(
     val jalaliMonth: Int,
     val limitAmount: Long
 )
+
+@Entity(tableName = "pending_bank_events")
+data class PendingBankEventEntity(
+    @PrimaryKey val sourceKey: String,
+    val sender: String,
+    val bankName: String,
+    val rawBody: String,
+    val timestamp: Long,
+    val amountInToman: Long,
+    val rawAmountInUnit: Long,
+    val isRialSource: Boolean,
+    val suggestedType: TransactionType,
+    val suggestedTitle: String,
+    val cardLast4: String? = null,
+    val remainingBalanceToman: Long? = null,
+    val sourceChannel: String = "اعلان" // "پیامک" یا "اعلان"
+)
+
+@Entity(tableName = "dismissed_sms")
+data class DismissedSmsEntity(
+    @PrimaryKey val sourceKey: String,
+    val dismissedAt: Long = System.currentTimeMillis()
+)

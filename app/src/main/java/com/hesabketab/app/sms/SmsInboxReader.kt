@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 object SmsInboxReader {
     suspend fun readBankMessages(
         context: Context,
-        limit: Int = 180
+        limit: Int = 250
     ): List<ParsedBankSms> = withContext(Dispatchers.IO) {
         val results = mutableListOf<ParsedBankSms>()
         val projection = arrayOf(
@@ -49,7 +49,9 @@ object SmsInboxReader {
                     sender = sender,
                     body = body,
                     timestamp = date,
-                    idHint = "sms_$id"
+                    idHint = "sms_$id",
+                    sourceChannel = "پیامک",
+                    requireBalanceKeyword = true
                 )
                 if (parsed != null) {
                     results.add(parsed)

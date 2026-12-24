@@ -66,7 +66,6 @@ import com.hesabketab.app.ui.components.IconMapper
 import com.hesabketab.app.ui.components.MonthSelectorBar
 import com.hesabketab.app.ui.components.StripedGradientProgressBar
 import com.hesabketab.app.ui.components.bounceClick
-import com.hesabketab.app.ui.theme.AppFontStyle
 import com.hesabketab.app.ui.theme.AppThemeStyle
 import com.hesabketab.app.ui.theme.LocalHesabPalette
 import com.hesabketab.app.ui.viewmodel.AccountingUiState
@@ -84,7 +83,6 @@ fun AccountsSettingsScreen(
     onSaveBudget: (categoryId: Long, limitAmountToman: Long) -> Unit,
     onDeleteBudget: (BudgetEntity) -> Unit,
     onThemeStyleChange: (AppThemeStyle) -> Unit,
-    onFontStyleChange: (AppFontStyle) -> Unit,
     onCurrencyChange: (CurrencyUnit) -> Unit,
     onPersianDigitsChange: (Boolean) -> Unit,
     onExportCsv: () -> Unit,
@@ -414,26 +412,6 @@ fun AccountsSettingsScreen(
                                         )
                                     ) {
                                         Text(style.labelFa)
-                                    }
-                                }
-                            }
-
-                            Text(
-                                text = "فونت اختصاصی فارسی",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = palette.textPrimary
-                            )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                AppFontStyle.entries.forEachIndexed { idx, font ->
-                                    SegmentedButton(
-                                        selected = state.fontStyle == font,
-                                        onClick = { onFontStyleChange(font) },
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = idx,
-                                            count = AppFontStyle.entries.size
-                                        )
-                                    ) {
-                                        Text(font.labelFa, maxLines = 1)
                                     }
                                 }
                             }

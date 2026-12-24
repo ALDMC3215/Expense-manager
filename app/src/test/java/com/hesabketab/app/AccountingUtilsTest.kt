@@ -57,7 +57,7 @@ class AccountingUtilsTest {
     fun bankSmsParser_extractsBluBankDepositAndCardLast4() {
         val sms = BankSmsParser.parse(
             sender = "BLUBANK",
-            body = "بلو\nواریز +150,000,000 ریال\nکارت 6219****0390\nموجودی: 192,150,000 ریال",
+            body = "بلو\nواریز +150,000,000 ریال\nکارت 6219****0390\nباقی‌مانده حساب: 192,150,000 ریال",
             timestamp = 1700000000000L
         )
         assertNotNull(sms)
@@ -71,9 +71,20 @@ class AccountingUtilsTest {
     fun bankSmsParser_ignoresOtpMessages() {
         val otp = BankSmsParser.parse(
             sender = "SAMAN",
-            body = "رمز پویا: 482910\nمبلغ: 5,000,000 ریال",
+            body = "رمز پویا: 482910\nمبلغ: 5,000,000 ریال\nمانده: 10,000,000 ریال",
             timestamp = 1700000000000L
         )
         assertNull(otp)
+    }
+
+    @Test
+    fun bankSmsParser_ignoresMessagesWithoutBalanceLine() {
+        val promo = BankSmsParser.parse(
+            sender = "SHOP",
+            body = "جشنواره خرید ۵۰۰,۰۰۰ ریال هدیه تخفیف بانک ملت فقط امروز",
+            timestamp = 1700000000000L,
+            requireBalanceKeyword = true
+        )
+        assertNull(promo)
     }
 }

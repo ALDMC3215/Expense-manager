@@ -9,6 +9,8 @@ import androidx.room.Update
 import com.hesabketab.app.data.model.AccountEntity
 import com.hesabketab.app.data.model.BudgetEntity
 import com.hesabketab.app.data.model.CategoryEntity
+import com.hesabketab.app.data.model.DismissedSmsEntity
+import com.hesabketab.app.data.model.PendingBankEventEntity
 import com.hesabketab.app.data.model.TransactionEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -97,4 +99,22 @@ interface BudgetDao {
 
     @Query("DELETE FROM budgets")
     suspend fun deleteAll()
+}
+
+@Dao
+interface BankEventDao {
+    @Query("SELECT * FROM pending_bank_events ORDER BY timestamp DESC")
+    fun observePendingEvents(): Flow<List<PendingBankEventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPending(event: PendingBankEventEntity)
+
+    @Query("DELETE FROM pending_bank_events WHERE sourceKey = :key")
+    suspend fun deletePendingByKey(key: String)
+
+    @Query("SELECT sourceKey FROM dismissed_sms")
+    fun observeDismissedKeys(): Flow<List<String>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDismissed(item: DismissedSmsEntity)
 }

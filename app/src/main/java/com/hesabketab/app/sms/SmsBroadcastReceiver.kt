@@ -4,9 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import com.hesabketab.app.data.db.AppDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 
 class SmsBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -15,17 +19,30 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
         if (messages.isNullOrEmpty()) return
 
         val grouped = messages.groupBy { it.originatingAddress ?: "" }
-        for ((sender, parts) in grouped) {
-            val fullBody = parts.joinToString(separator = "") { it.messageBody ?: "" }
-            val ts = parts.firstOrNull()?.timestampMillis ?: System.currentTimeMillis()
-            val parsed = BankSmsParser.parse(
-                sender = sender,
-                body = fullBody,
-                timestamp = ts,
-                idHint = "live_${sender}_${ts}"
-            )
-            if (parsed != null) {
-                LiveSmsBus.emit(parsed)
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val dao = AppDatabase.getInstance(appContext).bankEventDao()
+                for ((sender, parts) in grouped) {
+                    val fullBody = parts.joinToString(separator = "") { it.messageBody ?: "" }
+                    val ts = parts.firstOrNull()?.timestampMillis ?: System.currentTimeMillis()
+                    val parsed = BankSmsParser.parse(
+                        sender = sender,
+                        body = fullBody,
+                        timestamp = ts,
+                        idHint = "live_sms_${sender}_${ts}",
+                        sourceChannel = "پیامک",
+                        requireBalanceKeyword = true
+                    )
+                    if (parsed != null) {
+                        dao.insertPending(parsed.toEntity())
+                        LiveSmsBus.emit(parsed)
+                    }
+                }
+            } finally {
+                pendingResult.finish()
             }
         }
     }

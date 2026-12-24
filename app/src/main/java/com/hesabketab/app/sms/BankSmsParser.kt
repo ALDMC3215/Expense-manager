@@ -1,5 +1,6 @@
 package com.hesabketab.app.sms
 
+import com.hesabketab.app.data.model.PendingBankEventEntity
 import com.hesabketab.app.data.model.TransactionType
 import com.hesabketab.app.util.Formatters
 
@@ -15,7 +16,40 @@ data class ParsedBankSms(
     val suggestedType: TransactionType,
     val suggestedTitle: String,
     val cardLast4: String?,
-    val remainingBalanceToman: Long?
+    val remainingBalanceToman: Long?,
+    val sourceChannel: String = "پیامک"
+) {
+    fun toEntity(): PendingBankEventEntity = PendingBankEventEntity(
+        sourceKey = sourceKey,
+        sender = sender,
+        bankName = bankName,
+        rawBody = rawBody,
+        timestamp = timestamp,
+        amountInToman = amountInToman,
+        rawAmountInUnit = rawAmountInUnit,
+        isRialSource = isRialSource,
+        suggestedType = suggestedType,
+        suggestedTitle = suggestedTitle,
+        cardLast4 = cardLast4,
+        remainingBalanceToman = remainingBalanceToman,
+        sourceChannel = sourceChannel
+    )
+}
+
+fun PendingBankEventEntity.toParsedSms(): ParsedBankSms = ParsedBankSms(
+    sourceKey = sourceKey,
+    sender = sender,
+    bankName = bankName,
+    rawBody = rawBody,
+    timestamp = timestamp,
+    amountInToman = amountInToman,
+    rawAmountInUnit = rawAmountInUnit,
+    isRialSource = isRialSource,
+    suggestedType = suggestedType,
+    suggestedTitle = suggestedTitle,
+    cardLast4 = cardLast4,
+    remainingBalanceToman = remainingBalanceToman,
+    sourceChannel = sourceChannel
 )
 
 object BankSmsParser {
@@ -50,14 +84,17 @@ object BankSmsParser {
     )
 
     private val incomeKeywords = listOf(
-        "واریز", "افزایش", "برگشت", "عودت", "بستانکار", "دریافت وجه", "سود", "حقوق", "به حساب"
+        "واریز", "افزایش", "برگشت", "عودت", "بستانکار", "دریافت وجه", "سود", "حقوق", "به حساب", "شارژ حساب"
     )
 
     private val expenseKeywords = listOf(
-        "برداشت", "خرید", "پرداخت", "کسر", "بدهکار", "قبض", "شارژ", "از حساب", "انتقال از"
+        "برداشت", "خرید", "پرداخت", "کسر", "بدهکار", "قبض", "شارژ", "از حساب", "انتقال از", "انتقال وجه"
     )
 
-    private val balanceKeywords = listOf("مانده", "موجودی", "باقی", "balance")
+    // Balance keywords at end/body of genuine bank SMS ("مانده", "مانده حساب", "باقی‌مانده", "موجودی")
+    private val balanceKeywords = listOf(
+        "مانده حساب", "مانده فعلی", "مانده", "باقی‌مانده", "باقی مانده", "باقیمانده", "موجودی", "balance"
+    )
 
     private val labeledAmountRegex = Regex(
         """(?i)(مبلغ|برداشت|واریز|خرید|انتقال|پرداخت|کسر|افزایش|بدهکار|بستانکار)\s*[:：\-]?\s*([+\-]?[0-9۰-۹٠-٩,،.]+)\s*([+\-]?)\s*(ریال|تومان|rial|irr|toman)?"""
@@ -74,7 +111,9 @@ object BankSmsParser {
         sender: String,
         body: String,
         timestamp: Long,
-        idHint: String = ""
+        idHint: String = "",
+        sourceChannel: String = "پیامک",
+        requireBalanceKeyword: Boolean = true
     ): ParsedBankSms? {
         val normalizedBody = Formatters.toEnglishDigits(body).trim()
         if (normalizedBody.isEmpty()) return null
@@ -82,27 +121,31 @@ object BankSmsParser {
         val lowerBody = normalizedBody.lowercase()
         val lowerSender = sender.lowercase()
 
-        // Skip OTP / security code messages so they don't appear as transactions
+        // Skip OTP / security code messages
         if (otpKeywords.any { lowerBody.contains(it) }) {
+            return null
+        }
+
+        // Strict filter requested by user: only messages that include remaining account balance ("مانده", "باقی‌مانده", "موجودی")
+        val hasBalanceIndicator = balanceKeywords.any { lowerBody.contains(it) }
+        if (requireBalanceKeyword && !hasBalanceIndicator) {
             return null
         }
 
         val bankName = detectBank(lowerSender, lowerBody)
 
-        // Must look like a financial/bank message (mentions bank, currency, or financial verbs)
         val hasFinancialCue = bankName != null ||
+            hasBalanceIndicator ||
             lowerBody.contains("ریال") ||
             lowerBody.contains("تومان") ||
-            lowerBody.contains("مانده") ||
             incomeKeywords.any { lowerBody.contains(it) } ||
             expenseKeywords.any { lowerBody.contains(it) }
 
         if (!hasFinancialCue) return null
 
-        // Parse transaction amount line-by-line while avoiding balance lines
         var rawAmount: Long? = null
         var unitToken: String? = null
-        var signHint: Int = 0 // +1 income, -1 expense
+        var signHint = 0
         var remainingBalanceToman: Long? = null
 
         val lines = normalizedBody.lines().map { it.trim() }.filter { it.isNotEmpty() }
@@ -111,13 +154,35 @@ object BankSmsParser {
             val lineLower = line.lowercase()
             val isBalanceLine = balanceKeywords.any { lineLower.contains(it) }
 
-            if (isBalanceLine && remainingBalanceToman == null) {
-                val m = unitAmountRegex.find(line) ?: Regex("""([0-9,،.]{3,})""").find(line)
-                if (m != null) {
-                    val valLong = cleanDigits(m.groupValues[1])
-                    if (valLong != null) {
-                        val isToman = lineLower.contains("تومان") || lineLower.contains("toman")
-                        remainingBalanceToman = if (isToman) valLong else valLong / 10L
+            if (isBalanceLine) {
+                // Single-line bank SMS sometimes has both transaction & balance on the same line
+                if (rawAmount == null) {
+                    val labeled = labeledAmountRegex.find(line)
+                    if (labeled != null) {
+                        val parsed = cleanDigits(labeled.groupValues[2])
+                        if (parsed != null && parsed > 0) {
+                            rawAmount = parsed
+                            unitToken = labeled.groupValues[4].lowercase().ifBlank { null }
+                            val numStr = labeled.groupValues[2]
+                            val trailingSign = labeled.groupValues[3]
+                            if (numStr.startsWith("-") || trailingSign == "-") signHint = -1
+                            else if (numStr.startsWith("+") || trailingSign == "+") signHint = 1
+                        }
+                    }
+                }
+                if (remainingBalanceToman == null) {
+                    val afterBalance = line.substringAfter("مانده").let {
+                        if (it == line) line.substringAfter("موجودی") else it
+                    }.let {
+                        if (it == line) line.substringAfter("باقی") else it
+                    }
+                    val m = unitAmountRegex.find(afterBalance) ?: Regex("""([0-9,،.]{3,})""").find(afterBalance)
+                    if (m != null) {
+                        val valLong = cleanDigits(m.groupValues[1])
+                        if (valLong != null) {
+                            val isToman = lineLower.contains("تومان") || lineLower.contains("toman")
+                            remainingBalanceToman = if (isToman) valLong else valLong / 10L
+                        }
                     }
                 }
                 continue
@@ -155,6 +220,9 @@ object BankSmsParser {
 
         val finalRawAmount = rawAmount ?: return null
         if (finalRawAmount <= 0L) return null
+        if (requireBalanceKeyword && remainingBalanceToman == null) {
+            return null
+        }
 
         val isTomanExplicit = unitToken == "تومان" || unitToken == "toman" ||
             (!lowerBody.contains("ریال") && !lowerBody.contains("rial") && !lowerBody.contains("irr") &&
@@ -189,7 +257,7 @@ object BankSmsParser {
 
         val cardLast4 = maskedCardTailRegex.find(normalizedBody)?.groupValues?.getOrNull(1)
             ?: fallbackCardLast4Regex.find(normalizedBody)?.groupValues?.getOrNull(1)
-        val keyBase = if (idHint.isNotBlank()) idHint else "${sender}_${timestamp}_${finalRawAmount}"
+        val keyBase = if (idHint.isNotBlank()) idHint else "${sourceChannel}_${resolvedBank}_${timestamp / 60_000L}_${amountInToman}"
 
         return ParsedBankSms(
             sourceKey = keyBase,
@@ -203,7 +271,8 @@ object BankSmsParser {
             suggestedType = suggestedType,
             suggestedTitle = suggestedTitle,
             cardLast4 = cardLast4,
-            remainingBalanceToman = remainingBalanceToman
+            remainingBalanceToman = remainingBalanceToman,
+            sourceChannel = sourceChannel
         )
     }
 
@@ -236,7 +305,7 @@ object BankSmsParser {
             ),
             Triple(
                 "MELLI",
-                "بانک ملی ایران\nانتقال وجه: 12,000,000 ریال-\nکارت: 6037****6219\nمانده: 30,150,000 ریال",
+                "بانک ملی ایران\nانتقال وجه: 12,000,000 ریال-\nکارت: 6037****6219\nباقی‌مانده حساب: 30,150,000 ریال",
                 now - 2 * 86_400_000L
             ),
             Triple(

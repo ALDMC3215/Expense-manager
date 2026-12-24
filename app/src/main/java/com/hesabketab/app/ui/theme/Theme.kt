@@ -1,8 +1,5 @@
 package com.hesabketab.app.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -10,7 +7,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -25,27 +21,16 @@ enum class AppThemeStyle(val labelFa: String) {
     DARK_BENTO("دارک لوکس")
 }
 
-enum class AppFontStyle(val labelFa: String) {
-    MIKHAK("فونت میخک (نرم و مدرن)"),
-    ESTEDAD("فونت استعداد (حرفه‌ای)")
-}
-
-val MikhakFontFamily = FontFamily(
-    Font(R.font.mikhak_regular, FontWeight.Normal),
-    Font(R.font.mikhak_medium, FontWeight.Medium),
-    Font(R.font.mikhak_semibold, FontWeight.SemiBold),
-    Font(R.font.mikhak_bold, FontWeight.Bold),
-    Font(R.font.mikhak_extrabold, FontWeight.ExtraBold)
+val IranYekanFontFamily = FontFamily(
+    Font(R.font.iranyekan_light, FontWeight.Light),
+    Font(R.font.iranyekan_regular, FontWeight.Normal),
+    Font(R.font.iranyekan_medium, FontWeight.Medium),
+    Font(R.font.iranyekan_medium, FontWeight.SemiBold),
+    Font(R.font.iranyekan_bold, FontWeight.Bold),
+    Font(R.font.iranyekan_extrabold, FontWeight.ExtraBold)
 )
 
-val EstedadFontFamily = FontFamily(
-    Font(R.font.estedad_regular, FontWeight.Normal),
-    Font(R.font.estedad_medium, FontWeight.Medium),
-    Font(R.font.estedad_bold, FontWeight.Bold),
-    Font(R.font.estedad_bold, FontWeight.ExtraBold)
-)
-
-// Base Semantic Fintech Accents
+// Semantic Fintech Accents
 val IncomeGreen = Color(0xFF059669)
 val ExpenseRed = Color(0xFFE11D48)
 val TransferBlue = Color(0xFF2563EB)
@@ -92,7 +77,7 @@ private val SoftPastelPalette = HesabPalette(
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFF1ECFA),
     cardBorder = Color(0xFFE5DCF5),
-    cardHighlightBorder = Color(0xFFFFFFFF),
+    cardHighlightBorder = Color(0xFFD8CCF2),
     textPrimary = Color(0xFF161124),
     textSecondary = Color(0xFF56506B),
     primaryAccent = Color(0xFF6D28D9),
@@ -150,139 +135,100 @@ private val DarkBentoPalette = HesabPalette(
 
 val LocalHesabPalette = staticCompositionLocalOf { SoftPastelPalette }
 
-fun buildAppTypography(fontFamily: FontFamily): Typography {
-    return Typography(
-        displaySmall = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.ExtraBold,
-            lineHeight = 38.sp,
-            letterSpacing = 0.sp
-        ),
-        headlineMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 32.sp,
-            letterSpacing = 0.sp
-        ),
-        titleLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.ExtraBold,
-            lineHeight = 27.sp,
-            letterSpacing = 0.sp
-        ),
-        titleMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            lineHeight = 23.sp,
-            letterSpacing = 0.sp
-        ),
-        bodyLarge = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 22.sp,
-            letterSpacing = 0.sp
-        ),
-        bodyMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Normal,
-            lineHeight = 20.sp,
-            letterSpacing = 0.sp
-        ),
-        labelMedium = TextStyle(
-            fontFamily = fontFamily,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 17.sp,
-            letterSpacing = 0.sp
-        )
+private val AppTypography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 27.sp,
+        fontWeight = FontWeight.ExtraBold,
+        lineHeight = 38.sp,
+        letterSpacing = 0.sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 32.sp,
+        letterSpacing = 0.sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.ExtraBold,
+        lineHeight = 27.sp,
+        letterSpacing = 0.sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 23.sp,
+        letterSpacing = 0.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 22.sp,
+        letterSpacing = 0.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 20.sp,
+        letterSpacing = 0.sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 17.sp,
+        letterSpacing = 0.sp
     )
-}
+)
+
+private val LightColors = lightColorScheme(
+    primary = SoftPastelPalette.primaryAccent,
+    onPrimary = Color.White,
+    secondary = SoftPastelPalette.secondaryAccent,
+    onSecondary = Color(0xFF1A1429),
+    background = SoftPastelPalette.background,
+    onBackground = SoftPastelPalette.textPrimary,
+    surface = SoftPastelPalette.surface,
+    onSurface = SoftPastelPalette.textPrimary,
+    surfaceVariant = SoftPastelPalette.surfaceElevated,
+    onSurfaceVariant = SoftPastelPalette.textSecondary,
+    outline = SoftPastelPalette.cardBorder,
+    error = SoftPastelPalette.expenseColor
+)
+
+private val DarkColors = darkColorScheme(
+    primary = DarkBentoPalette.primaryAccent,
+    onPrimary = Color.White,
+    secondary = DarkBentoPalette.secondaryAccent,
+    onSecondary = Color(0xFF1A1429),
+    background = DarkBentoPalette.background,
+    onBackground = DarkBentoPalette.textPrimary,
+    surface = DarkBentoPalette.surface,
+    onSurface = DarkBentoPalette.textPrimary,
+    surfaceVariant = DarkBentoPalette.surfaceElevated,
+    onSurfaceVariant = DarkBentoPalette.textSecondary,
+    outline = DarkBentoPalette.cardBorder,
+    error = DarkBentoPalette.expenseColor
+)
 
 @Composable
 fun HesabKetabTheme(
     themeStyle: AppThemeStyle = AppThemeStyle.DARK_BENTO,
-    fontStyle: AppFontStyle = AppFontStyle.MIKHAK,
     content: @Composable () -> Unit
 ) {
-    val target = if (themeStyle == AppThemeStyle.DARK_BENTO) DarkBentoPalette else SoftPastelPalette
-    val anim = remember { tween<Color>(durationMillis = 280, easing = FastOutSlowInEasing) }
-
-    val bg = animateColorAsState(target.background, anim, label = "bg").value
-    val surface = animateColorAsState(target.surface, anim, label = "surface").value
-    val surfaceElev = animateColorAsState(target.surfaceElevated, anim, label = "elev").value
-    val border = animateColorAsState(target.cardBorder, anim, label = "border").value
-    val hiBorder = animateColorAsState(target.cardHighlightBorder, anim, label = "hiBorder").value
-    val textPri = animateColorAsState(target.textPrimary, anim, label = "tp").value
-    val textSec = animateColorAsState(target.textSecondary, anim, label = "ts").value
-    val priAccent = animateColorAsState(target.primaryAccent, anim, label = "pa").value
-    val secAccent = animateColorAsState(target.secondaryAccent, anim, label = "sa").value
-
-    val palette = remember(
-        target.isDark, bg, surface, surfaceElev, border, hiBorder, textPri, textSec, priAccent, secAccent
-    ) {
-        target.copy(
-            background = bg,
-            surface = surface,
-            surfaceElevated = surfaceElev,
-            cardBorder = border,
-            cardHighlightBorder = hiBorder,
-            textPrimary = textPri,
-            textSecondary = textSec,
-            primaryAccent = priAccent,
-            secondaryAccent = secAccent
-        )
-    }
-
-    val fontFamily = when (fontStyle) {
-        AppFontStyle.MIKHAK -> MikhakFontFamily
-        AppFontStyle.ESTEDAD -> EstedadFontFamily
-    }
-    val typography = remember(fontFamily) { buildAppTypography(fontFamily) }
-
-    val colorScheme = remember(target.isDark, palette) {
-        if (target.isDark) {
-            darkColorScheme(
-                primary = palette.primaryAccent,
-                onPrimary = Color.White,
-                secondary = palette.secondaryAccent,
-                onSecondary = Color(0xFF1A1429),
-                background = palette.background,
-                onBackground = palette.textPrimary,
-                surface = palette.surface,
-                onSurface = palette.textPrimary,
-                surfaceVariant = palette.surfaceElevated,
-                onSurfaceVariant = palette.textSecondary,
-                outline = palette.cardBorder,
-                error = palette.expenseColor
-            )
-        } else {
-            lightColorScheme(
-                primary = palette.primaryAccent,
-                onPrimary = Color.White,
-                secondary = palette.secondaryAccent,
-                onSecondary = Color(0xFF1A1429),
-                background = palette.background,
-                onBackground = palette.textPrimary,
-                surface = palette.surface,
-                onSurface = palette.textPrimary,
-                surfaceVariant = palette.surfaceElevated,
-                onSurfaceVariant = palette.textSecondary,
-                outline = palette.cardBorder,
-                error = palette.expenseColor
-            )
-        }
-    }
+    val palette = if (themeStyle == AppThemeStyle.DARK_BENTO) DarkBentoPalette else SoftPastelPalette
+    val colorScheme = if (themeStyle == AppThemeStyle.DARK_BENTO) DarkColors else LightColors
 
     CompositionLocalProvider(LocalHesabPalette provides palette) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = typography,
+            typography = AppTypography,
             content = content
         )
     }

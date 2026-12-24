@@ -1,9 +1,5 @@
 package com.hesabketab.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -23,9 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,13 +57,9 @@ fun ExpenseDonutChart(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    var targetSweep by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(breakdown, totalExpense) { targetSweep = 1f }
-    val progress by animateFloatAsState(
-        targetValue = targetSweep,
-        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-        label = "donutAnim"
-    )
+    val totalStr = remember(totalExpense, currencyUnit, persianDigits) {
+        Formatters.formatMoney(totalExpense, currencyUnit, persianDigits)
+    }
 
     Box(
         modifier = modifier.size(196.dp),
@@ -88,7 +78,7 @@ fun ExpenseDonutChart(
             } else {
                 var startAngle = -90f
                 breakdown.forEach { item ->
-                    val sweep = (item.percentage * 360f * progress).coerceAtLeast(2f)
+                    val sweep = (item.percentage * 360f).coerceAtLeast(2f)
                     drawArc(
                         color = Color(item.category.colorHex),
                         startAngle = startAngle,
@@ -96,7 +86,7 @@ fun ExpenseDonutChart(
                         useCenter = false,
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
-                    startAngle += item.percentage * 360f * progress
+                    startAngle += item.percentage * 360f
                 }
             }
         }
@@ -107,7 +97,7 @@ fun ExpenseDonutChart(
                 color = palette.textSecondary
             )
             Text(
-                text = Formatters.formatMoney(totalExpense, currencyUnit, persianDigits),
+                text = totalStr,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = palette.textPrimary
@@ -124,13 +114,6 @@ fun SmoothSplineChart(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    var target by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(trend) { target = 1f }
-    val anim by animateFloatAsState(
-        targetValue = target,
-        animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing),
-        label = "splineAnim"
-    )
     var selectedIdx by remember { mutableIntStateOf(-1) }
 
     val maxVal = remember(trend) {
@@ -150,20 +133,18 @@ fun SmoothSplineChart(
                 LegendDot(color = palette.incomeColor, label = "روند واریزی")
                 LegendDot(color = palette.expenseColor, label = "روند خرج")
             }
-            AnimatedVisibility(visible = selectedIdx in trend.indices) {
-                if (selectedIdx in trend.indices) {
-                    val m = trend[selectedIdx]
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = palette.surfaceElevated
-                    ) {
-                        Text(
-                            text = "${m.monthLabel}: +${Formatters.formatNumber(m.income * currencyUnit.multiplier, persianDigits)} / −${Formatters.formatNumber(m.expense * currencyUnit.multiplier, persianDigits)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textPrimary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
+            if (selectedIdx in trend.indices) {
+                val m = trend[selectedIdx]
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = palette.surfaceElevated
+                ) {
+                    Text(
+                        text = "${m.monthLabel}: +${Formatters.formatNumber(m.income * currencyUnit.multiplier, persianDigits)} / −${Formatters.formatNumber(m.expense * currencyUnit.multiplier, persianDigits)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
                 }
             }
         }
@@ -201,7 +182,7 @@ fun SmoothSplineChart(
                 fun buildPoints(selector: (MonthlyTrendItem) -> Long): List<Offset> {
                     return trend.mapIndexed { idx, item ->
                         val ratio = selector(item).toFloat() / maxVal.toFloat()
-                        val y = size.height - (ratio * anim * (size.height - 20.dp.toPx())) - 8.dp.toPx()
+                        val y = size.height - (ratio * (size.height - 20.dp.toPx())) - 8.dp.toPx()
                         Offset(padX + idx * stepX, y)
                     }
                 }
@@ -236,7 +217,7 @@ fun SmoothSplineChart(
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
-                            listOf(lineColor.copy(alpha = 0.24f), Color.Transparent)
+                            listOf(lineColor.copy(alpha = 0.22f), Color.Transparent)
                         )
                     )
                     drawPath(
@@ -281,13 +262,6 @@ fun MultiColorCapsuleBarChart(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    var target by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(trend) { target = 1f }
-    val anim by animateFloatAsState(
-        targetValue = target,
-        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-        label = "barAnim"
-    )
     var selectedIdx by remember { mutableIntStateOf(-1) }
 
     val barColors = remember(palette) {
@@ -315,7 +289,6 @@ fun MultiColorCapsuleBarChart(
             Text(
                 text = "حجم هزینه ۶ ماه اخیر",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
                 color = palette.textPrimary
             )
             if (selectedIdx in trend.indices) {
@@ -381,7 +354,7 @@ fun MultiColorCapsuleBarChart(
                 )
 
                 val ratio = (item.expense.toFloat() / maxExpense.toFloat()).coerceIn(0f, 1f)
-                val barH = (ratio * anim * size.height).coerceAtLeast(if (item.expense > 0) 14.dp.toPx() else 6.dp.toPx())
+                val barH = (ratio * size.height).coerceAtLeast(if (item.expense > 0) 14.dp.toPx() else 6.dp.toPx())
                 val color = barColors[idx % barColors.size]
                 val alpha = if (selectedIdx == -1 || selectedIdx == idx) 1f else 0.45f
                 drawRoundRect(
@@ -423,12 +396,6 @@ fun SpendingHealthGauge(
         monthlyIncome <= 0L -> 0.15f
         else -> (monthlyExpense.toFloat() / monthlyIncome.toFloat()).coerceIn(0f, 1.15f)
     }
-
-    val animRatio by animateFloatAsState(
-        targetValue = rawRatio.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing),
-        label = "gaugeNeedle"
-    )
 
     val statusText = when {
         monthlyIncome <= 0L && monthlyExpense == 0L -> "آماده ثبت تراکنش"
@@ -482,7 +449,7 @@ fun SpendingHealthGauge(
                     topLeft.x + arcSize.width / 2f,
                     topLeft.y + arcSize.height / 2f
                 )
-                val needleDeg = -90f + (animRatio * 180f)
+                val needleDeg = -90f + (rawRatio.coerceIn(0f, 1f) * 180f)
                 rotate(degrees = needleDeg, pivot = pivot) {
                     val needlePath = Path().apply {
                         moveTo(pivot.x - 5.dp.toPx(), pivot.y)
