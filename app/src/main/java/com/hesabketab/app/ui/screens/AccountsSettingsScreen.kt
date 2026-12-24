@@ -2,7 +2,6 @@ package com.hesabketab.app.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -27,19 +27,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Brightness4
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Numbers
+import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,10 +68,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hesabketab.app.data.model.AccountEntity
 import com.hesabketab.app.data.model.BudgetEntity
@@ -73,12 +82,11 @@ import com.hesabketab.app.data.model.CategoryEntity
 import com.hesabketab.app.data.model.CurrencyUnit
 import com.hesabketab.app.data.model.TransactionType
 import com.hesabketab.app.ui.components.BentoCard
-import com.hesabketab.app.ui.components.HeaderNotificationAndAvatar
 import com.hesabketab.app.ui.components.IconMapper
 import com.hesabketab.app.ui.components.MonthSelectorBar
 import com.hesabketab.app.ui.components.PersonMonogramAvatar
+import com.hesabketab.app.ui.components.SheetDragHandle
 import com.hesabketab.app.ui.components.StripedGradientProgressBar
-import com.hesabketab.app.ui.components.bounceClick
 import com.hesabketab.app.ui.theme.AppThemeStyle
 import com.hesabketab.app.ui.theme.LocalHesabPalette
 import com.hesabketab.app.ui.viewmodel.AccountingUiState
@@ -88,7 +96,6 @@ import com.hesabketab.app.util.Formatters
 fun AccountsSettingsScreen(
     state: AccountingUiState,
     listState: LazyListState = rememberLazyListState(),
-    onBackHome: () -> Unit,
     onOpenSmsInbox: () -> Unit,
     onEditUserName: (String) -> Unit,
     onPreviousMonth: () -> Unit,
@@ -108,7 +115,7 @@ fun AccountsSettingsScreen(
 ) {
     val palette = LocalHesabPalette.current
     val context = LocalContext.current
-    var subTab by remember { mutableIntStateOf(0) }
+    var subTab by remember { mutableIntStateOf(0) } // 0 = تنظیمات, 1 = حساب‌ها, 2 = بودجه
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showAccountDialog by remember { mutableStateOf(false) }
@@ -116,559 +123,555 @@ fun AccountsSettingsScreen(
     var showCategoryDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .statusBarsPadding()
     ) {
-        item(key = "header", contentType = "header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        // 1. BluBank Image 2 Profile Hero Area
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(palette.surfaceElevated)
+                    .clickable(onClick = onOpenSmsInbox),
+                contentAlignment = Alignment.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBackHome) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "بازگشت",
-                            tint = palette.textPrimary
-                        )
-                    }
-                    Text(
-                        text = "پروفایل و تنظیمات",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsNone,
+                    contentDescription = "صندوق پیامک بانکی",
+                    tint = palette.primaryAccent,
+                    modifier = Modifier.size(19.dp)
+                )
+                if (state.unimportedSmsCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(5.dp)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(palette.expenseColor)
                     )
                 }
-
-                HeaderNotificationAndAvatar(
-                    userName = state.userName,
-                    unimportedSmsCount = state.unimportedSmsCount,
-                    persianDigits = state.usePersianDigits,
-                    useLightContent = false,
-                    onOpenSmsInbox = onOpenSmsInbox,
-                    onAvatarClick = { showRenameDialog = true }
-                )
             }
         }
 
-        // User Profile Card
-        item(key = "profile_card", contentType = "profile") {
-            BentoCard(
-                containerColor = palette.surface,
-                cornerRadius = 22.dp,
-                elevatedGlow = true,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PersonMonogramAvatar(
-                            name = state.userName,
-                            size = 54.dp,
-                            isPrimaryStyle = true
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = state.userName,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = "کل موجودی: ${Formatters.formatMoney(state.totalBalance, state.currencyUnit, state.usePersianDigits)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary
-                            )
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = palette.pastelLavender,
-                            modifier = Modifier.clickable { showRenameDialog = true }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "ویرایش نام",
-                                tint = palette.primaryAccent,
-                                modifier = Modifier
-                                    .padding(9.dp)
-                                    .size(18.dp)
-                            )
-                        }
-                    }
-
-                    // Bank SMS & Notification Auto-capture shortcuts
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = palette.pastelLavender,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(onClick = onOpenSmsInbox)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Sms,
-                                    contentDescription = null,
-                                    tint = palette.primaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "صندوق پیامک بانکی",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.primaryAccent,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (state.hasNotificationAccess) palette.pastelMint else palette.pastelAmber,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    try {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    } catch (_: Exception) {
-                                    }
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (state.hasNotificationAccess) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = if (state.hasNotificationAccess) palette.incomeColor else palette.debtColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (state.hasNotificationAccess) "اعلان بانکی فعال" else "فعال‌سازی اعلان",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (state.hasNotificationAccess) palette.incomeColor else palette.debtColor,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "subtabs", contentType = "subtabs") {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            PersonMonogramAvatar(
+                name = state.userName,
+                size = 64.dp,
+                isPrimaryStyle = true,
+                onClick = { showRenameDialog = true }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = CircleShape,
                 color = palette.surface,
-                border = BorderStroke(1.dp, palette.cardBorder),
-                modifier = Modifier.fillMaxWidth()
+                shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+                modifier = Modifier.clickable { showRenameDialog = true }
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(5.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("حساب‌ها", "بودجه ماهانه", "ظاهر و بکاپ").forEachIndexed { idx, label ->
-                        val active = subTab == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(if (active) palette.primaryAccent else Color.Transparent)
-                                .bounceClick(0.95f) { subTab = idx }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) Color.White else palette.textSecondary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        when (subTab) {
-            0 -> {
-                item(key = "acc_header", contentType = "section_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "حساب‌ها و کارت‌های بانکی",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = palette.textPrimary
-                        )
-                        TextButton(onClick = {
-                            editingAccount = null
-                            showAccountDialog = true
-                        }) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("حساب جدید")
-                        }
-                    }
-                }
-
-                items(state.accounts, key = { it.account.id }, contentType = { "acc_row" }) { item ->
-                    val accColor = Color(item.account.colorHex)
-                    BentoCard(
-                        containerColor = palette.surface,
-                        cornerRadius = 18.dp,
-                        onClick = {
-                            editingAccount = item.account
-                            showAccountDialog = true
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(accColor.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = IconMapper.getIcon(item.account.iconName),
-                                    contentDescription = null,
-                                    tint = accColor
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.account.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = palette.textPrimary
-                                )
-                                if (item.account.cardLast4.isNotBlank()) {
-                                    Text(
-                                        text = "شماره کارت: **** ${Formatters.toPersianDigits(item.account.cardLast4)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.textSecondary
-                                    )
-                                }
-                            }
-                            Text(
-                                text = Formatters.formatMoney(item.balance, state.currencyUnit, state.usePersianDigits),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = palette.textPrimary
-                            )
-                            if (state.accounts.size > 1) {
-                                IconButton(onClick = { onDeleteAccount(item.account) }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.DeleteOutline,
-                                        contentDescription = "حذف حساب",
-                                        tint = palette.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item(key = "add_cat_btn", contentType = "btn") {
-                    OutlinedButton(
-                        onClick = { showCategoryDialog = true },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("افزودن دسته‌بندی سفارشی")
-                    }
-                }
-            }
-
-            1 -> {
-                item(key = "budget_month", contentType = "month_bar") {
-                    MonthSelectorBar(
-                        selectedMonth = state.selectedMonth,
-                        persianDigits = state.usePersianDigits,
-                        onPrevious = onPreviousMonth,
-                        onNext = onNextMonth
+                    Text(
+                        text = state.userName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primaryAccent
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "تغییر نام",
+                        tint = palette.primaryAccent,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "حساب شخصی • ${Formatters.formatMoney(state.totalBalance, state.currencyUnit, state.usePersianDigits)}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary
+            )
+        }
 
-                item(key = "budget_add_btn", contentType = "btn") {
-                    Button(
-                        onClick = { showBudgetDialog = true },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("تعیین سقف بودجه برای دسته‌بندی")
-                    }
+        // 2. White Rising Sheet (Exact BluBank Image 2 Setting Sheet)
+        Surface(
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+            color = palette.surface,
+            shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "handle", contentType = "handle") {
+                    SheetDragHandle()
                 }
 
-                if (state.budgetProgressList.isEmpty()) {
-                    item(key = "budget_empty", contentType = "empty_card") {
-                        BentoCard(
-                            containerColor = palette.surface,
-                            modifier = Modifier.fillMaxWidth()
+                // Segmented Sub-tabs
+                item(key = "subtabs", contentType = "subtabs") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.background)
+                            .padding(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "بودجه‌ای برای این ماه تعریف نشده است",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = palette.textPrimary
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "برای دسته‌هایی مثل خوراک یا خرید سقف هزینه تعیین کنید تا مصرف کنترل شود.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary
-                                )
+                            listOf("تنظیمات", "حساب‌ها و دسته‌ها", "بودجه ماهانه").forEachIndexed { idx, label ->
+                                val active = subTab == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(if (active) palette.primaryAccent else Color.Transparent)
+                                        .clickable { subTab = idx }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) Color.White else palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
-                } else {
-                    items(state.budgetProgressList, key = { it.budget.id }, contentType = { "budget_row" }) { item ->
-                        val barColor = when {
-                            item.progress >= 1f -> palette.expenseColor
-                            item.progress >= 0.8f -> palette.debtColor
-                            else -> palette.incomeColor
-                        }
-                        val remaining = item.budget.limitAmount - item.spent
-                        val pct = (item.progress * 100).toInt()
-                        val pctStr = if (state.usePersianDigits) Formatters.toPersianDigits("$pct%") else "$pct%"
+                }
 
-                        BentoCard(
-                            containerColor = palette.surface,
-                            cornerRadius = 18.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                when (subTab) {
+                    0 -> {
+                        // BluBank Image 2 Purple Gradient Feature Banner
+                        item(key = "sms_promo_banner", contentType = "banner") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(
+                                        Brush.linearGradient(listOf(palette.heroPurpleStart, palette.heroPurpleEnd))
+                                    )
+                                    .clickable(onClick = onOpenSmsInbox)
+                                    .padding(16.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "پایش هوشمند پیامک و اعلان بانکی",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = if (state.unimportedSmsCount > 0) {
+                                                "${Formatters.toPersianDigits(state.unimportedSmsCount.toString())} پیامک بانکی آماده ثبت کلیک‌محور"
+                                            } else {
+                                                "بررسی خودکار پیامک‌های دارای مانده حساب"
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = Color.White.copy(alpha = 0.90f)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.22f)),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(item.category.colorHex).copy(alpha = 0.16f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = IconMapper.getIcon(item.category.iconName),
-                                                contentDescription = null,
-                                                tint = Color(item.category.colorHex),
-                                                modifier = Modifier.size(18.dp)
+                                        Icon(
+                                            imageVector = Icons.Rounded.Sms,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "settings_title", contentType = "title") {
+                            Text(
+                                text = "تنظیمات",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                            )
+                        }
+
+                        // BluBank Circular Icon Settings Rows
+                        item(key = "settings_rows", contentType = "settings") {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                SettingCircleRow(
+                                    icon = Icons.Rounded.PersonOutline,
+                                    circleColor = palette.primaryAccent,
+                                    title = "جزییات پروفایل و نام نمایشی",
+                                    subtitle = "نام فعلی: ${state.userName}",
+                                    onClick = { showRenameDialog = true }
+                                )
+                                SettingCircleRow(
+                                    icon = Icons.Rounded.NotificationsActive,
+                                    circleColor = if (state.hasNotificationAccess) palette.incomeColor else palette.debtColor,
+                                    title = "اطلاع‌رسانی و شنود نوتیفیکیشن",
+                                    subtitle = if (state.hasNotificationAccess) "فعال (تشخیص خودکار پیامک و اعلان)" else "غیرفعال — برای فعال‌سازی ضربه بزنید",
+                                    onClick = {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             )
+                                        } catch (_: Exception) {
                                         }
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
+                                    }
+                                )
+                                SettingCircleSwitchRow(
+                                    icon = Icons.Rounded.Brightness4,
+                                    circleColor = palette.transferColor,
+                                    title = "حالت روز و شب (دارک‌مود)",
+                                    subtitle = state.themeStyle.labelFa,
+                                    checked = state.themeStyle == AppThemeStyle.DARK_BENTO,
+                                    onCheckedChange = { dark ->
+                                        onThemeStyleChange(if (dark) AppThemeStyle.DARK_BENTO else AppThemeStyle.SOFT_PASTEL)
+                                    }
+                                )
+                                SettingCircleRow(
+                                    icon = Icons.Rounded.CurrencyExchange,
+                                    circleColor = palette.secondaryAccent,
+                                    title = "واحد پول نمایش",
+                                    subtitle = "فعال: ${state.currencyUnit.labelFa} (برای تغییر به ${if (state.currencyUnit == CurrencyUnit.TOMAN) "ریال" else "تومان"} لمس کنید)",
+                                    onClick = {
+                                        onCurrencyChange(
+                                            if (state.currencyUnit == CurrencyUnit.TOMAN) CurrencyUnit.RIAL else CurrencyUnit.TOMAN
+                                        )
+                                    }
+                                )
+                                SettingCircleSwitchRow(
+                                    icon = Icons.Rounded.Numbers,
+                                    circleColor = palette.receivableColor,
+                                    title = "نمایش اعداد فارسی (۱۲۳)",
+                                    subtitle = if (state.usePersianDigits) "اعداد فارسی فعال است" else "اعداد انگلیسی فعال است",
+                                    checked = state.usePersianDigits,
+                                    onCheckedChange = onPersianDigitsChange
+                                )
+                                HorizontalDivider(
+                                    thickness = 0.7.dp,
+                                    color = palette.cardBorder,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                )
+                                SettingCircleRow(
+                                    icon = Icons.Rounded.Download,
+                                    circleColor = palette.incomeColor,
+                                    title = "خروجی اکسل (CSV) تراکنش‌ها",
+                                    subtitle = "ذخیره فایل جدول تراکنش‌ها در گوشی",
+                                    onClick = onExportCsv
+                                )
+                                SettingCircleRow(
+                                    icon = Icons.Rounded.Backup,
+                                    circleColor = palette.primaryAccent,
+                                    title = "ذخیره فایل پشتیبان کامل (JSON)",
+                                    subtitle = "بکاپ تمام حساب‌ها و تراکنش‌ها",
+                                    onClick = onExportBackupJson
+                                )
+                                SettingCircleRow(
+                                    icon = Icons.Rounded.Restore,
+                                    circleColor = palette.debtColor,
+                                    title = "بازیابی از فایل پشتیبان (JSON)",
+                                    subtitle = "بازگردانی اطلاعات ذخیره‌شده قبلی",
+                                    onClick = onRestoreBackupJson
+                                )
+                            }
+                        }
+                    }
+
+                    1 -> {
+                        item(key = "acc_header", contentType = "section_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "حساب‌ها و کارت‌های بانکی",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary
+                                )
+                                TextButton(onClick = {
+                                    editingAccount = null
+                                    showAccountDialog = true
+                                }) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("حساب جدید")
+                                }
+                            }
+                        }
+
+                        items(state.accounts, key = { it.account.id }, contentType = { "acc_row" }) { item ->
+                            val accColor = Color(item.account.colorHex)
+                            BentoCard(
+                                containerColor = palette.background,
+                                cornerRadius = 16.dp,
+                                onClick = {
+                                    editingAccount = item.account
+                                    showAccountDialog = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(13.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(accColor.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = IconMapper.getIcon(item.account.iconName),
+                                            contentDescription = null,
+                                            tint = accColor,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.account.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = palette.textPrimary
+                                        )
+                                        if (item.account.cardLast4.isNotBlank()) {
                                             Text(
-                                                text = item.category.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = palette.textPrimary
-                                            )
-                                            Text(
-                                                text = "مصرف: ${Formatters.formatMoney(item.spent, state.currencyUnit, state.usePersianDigits)} از ${Formatters.formatMoney(item.budget.limitAmount, state.currencyUnit, state.usePersianDigits)}",
+                                                text = "کارت: **** ${Formatters.toPersianDigits(item.account.cardLast4)}",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = palette.textSecondary
                                             )
                                         }
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = pctStr,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = barColor
-                                        )
-                                        IconButton(onClick = { onDeleteBudget(item.budget) }) {
+                                    Text(
+                                        text = Formatters.formatMoney(item.balance, state.currencyUnit, state.usePersianDigits),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = palette.textPrimary
+                                    )
+                                    if (state.accounts.size > 1) {
+                                        IconButton(onClick = { onDeleteAccount(item.account) }, modifier = Modifier.size(30.dp)) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = "حذف بودجه",
-                                                tint = palette.textSecondary
+                                                contentDescription = "حذف حساب",
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                StripedGradientProgressBar(
-                                    progress = item.progress,
-                                    height = 10.dp,
-                                    startColor = barColor,
-                                    endColor = barColor.copy(alpha = 0.65f)
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = if (remaining >= 0) {
-                                        "باقی‌مانده: ${Formatters.formatMoney(remaining, state.currencyUnit, state.usePersianDigits)}"
-                                    } else {
-                                        "فراتر از بودجه: ${Formatters.formatMoney(-remaining, state.currencyUnit, state.usePersianDigits)}"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (remaining >= 0) palette.textSecondary else palette.expenseColor
-                                )
                             }
                         }
-                    }
-                }
-            }
 
-            else -> {
-                item(key = "appearance_card", contentType = "settings_card") {
-                    BentoCard(
-                        containerColor = palette.surface,
-                        cornerRadius = 20.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Text(
-                                text = "استایل بصری برنامه",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = palette.textPrimary
-                            )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                AppThemeStyle.entries.forEachIndexed { idx, style ->
-                                    SegmentedButton(
-                                        selected = state.themeStyle == style,
-                                        onClick = { onThemeStyleChange(style) },
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = idx,
-                                            count = AppThemeStyle.entries.size
-                                        )
-                                    ) {
-                                        Text(style.labelFa)
-                                    }
-                                }
-                            }
-
-                            Text(
-                                text = "واحد پول نمایش",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = palette.textPrimary
-                            )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                CurrencyUnit.entries.forEachIndexed { idx, unit ->
-                                    SegmentedButton(
-                                        selected = state.currencyUnit == unit,
-                                        onClick = { onCurrencyChange(unit) },
-                                        shape = SegmentedButtonDefaults.itemShape(
-                                            index = idx,
-                                            count = CurrencyUnit.entries.size
-                                        )
-                                    ) {
-                                        Text(unit.labelFa)
-                                    }
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        item(key = "add_cat_btn", contentType = "btn") {
+                            OutlinedButton(
+                                onClick = { showCategoryDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
                             ) {
-                                Text(
-                                    text = "نمایش اعداد با ارقام فارسی (۱۲۳)",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = palette.textPrimary
-                                )
-                                Switch(
-                                    checked = state.usePersianDigits,
-                                    onCheckedChange = onPersianDigitsChange
-                                )
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("افزودن دسته‌بندی سفارشی")
                             }
                         }
                     }
-                }
 
-                item(key = "backup_card", contentType = "backup_card") {
-                    BentoCard(
-                        containerColor = palette.surface,
-                        cornerRadius = 20.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "خروجی اکسل و پشتیبان‌گیری",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = palette.textPrimary
+                    else -> {
+                        item(key = "budget_month", contentType = "month_bar") {
+                            MonthSelectorBar(
+                                selectedMonth = state.selectedMonth,
+                                persianDigits = state.usePersianDigits,
+                                onPrevious = onPreviousMonth,
+                                onNext = onNextMonth,
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
+                        }
+
+                        item(key = "budget_add_btn", contentType = "btn") {
                             Button(
-                                onClick = onExportCsv,
+                                onClick = { showBudgetDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.primaryAccent),
                                 shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
                             ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("خروجی اکسل (CSV) تراکنش‌ها")
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("تعیین سقف بودجه دسته‌بندی", color = Color.White)
                             }
-                            OutlinedButton(
-                                onClick = onExportBackupJson,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("ذخیره فایل پشتیبان کامل (JSON)")
+                        }
+
+                        if (state.budgetProgressList.isEmpty()) {
+                            item(key = "budget_empty", contentType = "empty_card") {
+                                BentoCard(
+                                    containerColor = palette.background,
+                                    cornerRadius = 18.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(22.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "بودجه‌ای برای این ماه تعیین نشده است",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = palette.textPrimary
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "برای کنترل مخارج، سقف بودجه برای خوراک یا خرید تعریف کنید.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = palette.textSecondary
+                                        )
+                                    }
+                                }
                             }
-                            OutlinedButton(
-                                onClick = onRestoreBackupJson,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.Upload, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("بازیابی از فایل پشتیبان (JSON)")
+                        } else {
+                            items(state.budgetProgressList, key = { it.budget.id }, contentType = { "budget_row" }) { item ->
+                                val barColor = when {
+                                    item.progress >= 1f -> palette.expenseColor
+                                    item.progress >= 0.8f -> palette.debtColor
+                                    else -> palette.incomeColor
+                                }
+                                val remaining = item.budget.limitAmount - item.spent
+                                val pct = (item.progress * 100).toInt()
+                                val pctStr = if (state.usePersianDigits) Formatters.toPersianDigits("$pct%") else "$pct%"
+
+                                BentoCard(
+                                    containerColor = palette.background,
+                                    cornerRadius = 16.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(13.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(item.category.colorHex).copy(alpha = 0.16f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = IconMapper.getIcon(item.category.iconName),
+                                                        contentDescription = null,
+                                                        tint = Color(item.category.colorHex),
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column {
+                                                    Text(
+                                                        text = item.category.name,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = palette.textPrimary
+                                                    )
+                                                    Text(
+                                                        text = "مصرف: ${Formatters.formatMoney(item.spent, state.currencyUnit, state.usePersianDigits)} از ${Formatters.formatMoney(item.budget.limitAmount, state.currencyUnit, state.usePersianDigits)}",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = palette.textSecondary
+                                                    )
+                                                }
+                                            }
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = pctStr,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = barColor
+                                                )
+                                                IconButton(onClick = { onDeleteBudget(item.budget) }, modifier = Modifier.size(28.dp)) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DeleteOutline,
+                                                        contentDescription = "حذف بودجه",
+                                                        tint = palette.textSecondary,
+                                                        modifier = Modifier.size(17.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(7.dp))
+                                        StripedGradientProgressBar(
+                                            progress = item.progress,
+                                            height = 8.dp,
+                                            startColor = barColor,
+                                            endColor = barColor.copy(alpha = 0.65f)
+                                        )
+                                        Spacer(modifier = Modifier.height(5.dp))
+                                        Text(
+                                            text = if (remaining >= 0) {
+                                                "باقی‌مانده: ${Formatters.formatMoney(remaining, state.currencyUnit, state.usePersianDigits)}"
+                                            } else {
+                                                "فراتر از بودجه: ${Formatters.formatMoney(-remaining, state.currencyUnit, state.usePersianDigits)}"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (remaining >= 0) palette.textSecondary else palette.expenseColor
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -789,6 +792,116 @@ fun AccountsSettingsScreen(
 }
 
 @Composable
+private fun SettingCircleRow(
+    icon: ImageVector,
+    circleColor: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalHesabPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(circleColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.Rounded.ChevronLeft,
+            contentDescription = null,
+            tint = palette.textSecondary.copy(alpha = 0.7f),
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingCircleSwitchRow(
+    icon: ImageVector,
+    circleColor: Color,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = LocalHesabPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(circleColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
 fun AccountEditorDialog(
     existing: AccountEntity?,
     currencyUnit: CurrencyUnit,
@@ -801,7 +914,7 @@ fun AccountEditorDialog(
     var initialText by remember {
         mutableStateOf(existing?.let { (it.initialBalance * currencyUnit.multiplier).toString() } ?: "0")
     }
-    val colors = listOf(0xFF7C3AED, 0xFFF59E0B, 0xFF10B981, 0xFFFF5C35, 0xFF3B82F6)
+    val colors = listOf(0xFF6938EF, 0xFF47378C, 0xFF10B981, 0xFFF59E0B, 0xFF3B82F6)
     var selectedColor by remember { mutableLongStateOf(existing?.colorHex ?: colors.first()) }
 
     AlertDialog(
@@ -813,7 +926,7 @@ fun AccountEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("نام حساب (مثلاً کارت ملت)") },
+                    label = { Text("نام حساب (مثلاً بلوبانک)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -894,7 +1007,7 @@ private fun CategoryCreatorDialog(
     val palette = LocalHesabPalette.current
     var name by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(TransactionType.EXPENSE) }
-    val colors = listOf(0xFFFF5C35, 0xFF10B981, 0xFF3B82F6, 0xFF8B5CF6, 0xFFF59E0B, 0xFFEC4899)
+    val colors = listOf(0xFF6938EF, 0xFF10B981, 0xFF3B82F6, 0xFFF59E0B, 0xFFEC4899)
     var selectedColor by remember { mutableLongStateOf(colors.first()) }
 
     AlertDialog(

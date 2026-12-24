@@ -30,8 +30,8 @@ val IranYekanFontFamily = FontFamily(
     Font(R.font.iranyekan_extrabold, FontWeight.ExtraBold)
 )
 
-// Semantic FinTech Accents aligned with modern purple aesthetic
-val IncomeGreen = Color(0xFF15803D)
+// Semantic FinTech Accents
+val IncomeGreen = Color(0xFF047857)
 val ExpenseRed = Color(0xFFE11D48)
 val TransferBlue = Color(0xFF4F46E5)
 val ReceivableTeal = Color(0xFF0F766E)
@@ -52,6 +52,7 @@ data class HesabPalette(
     val primaryAccent: Color,
     val secondaryAccent: Color,
     val incomeColor: Color,
+    val incomeHighlightBg: Color,
     val expenseColor: Color,
     val receivableColor: Color,
     val debtColor: Color,
@@ -73,16 +74,17 @@ data class HesabPalette(
 
 private val SoftPastelPalette = HesabPalette(
     isDark = false,
-    background = Color(0xFFF6F5FB),
+    background = Color(0xFFF5F4FA),
     surface = Color(0xFFFFFFFF),
-    surfaceElevated = Color(0xFFF1ECFE),
-    cardBorder = Color(0xFFEAE5F7),
-    cardHighlightBorder = Color(0xFFD6CAFA),
+    surfaceElevated = Color(0xFFF0ECFD),
+    cardBorder = Color(0xFFEBE6F6),
+    cardHighlightBorder = Color(0xFFD5C9FA),
     textPrimary = Color(0xFF17132B),
-    textSecondary = Color(0xFF76708E),
+    textSecondary = Color(0xFF746E8A),
     primaryAccent = Color(0xFF6938EF),
     secondaryAccent = Color(0xFF8B5CF6),
-    incomeColor = Color(0xFF15803D),
+    incomeColor = Color(0xFF047857),
+    incomeHighlightBg = Color(0xFFCDEEE0),
     expenseColor = Color(0xFFE11D48),
     receivableColor = Color(0xFF0F766E),
     debtColor = Color(0xFFD97706),
@@ -90,16 +92,16 @@ private val SoftPastelPalette = HesabPalette(
     dockBackground = Color(0xFFFFFFFF),
     dockActivePill = Color(0xFF6938EF),
     dockActiveIcon = Color(0xFF6938EF),
-    dockInactiveIcon = Color(0xFF8B84A3),
-    heroPurpleStart = Color(0xFF7E52FF),
-    heroPurpleEnd = Color(0xFF5324D4),
+    dockInactiveIcon = Color(0xFF8D87A3),
+    heroPurpleStart = Color(0xFF794AF8),
+    heroPurpleEnd = Color(0xFF4F22CE),
     heroGoldStart = Color(0xFF9E77ED),
     heroGoldEnd = Color(0xFF6938EF),
-    pastelLavender = Color(0xFFEFEAFE),
+    pastelLavender = Color(0xFFEEE9FE),
     pastelSky = Color(0xFFE0F2FE),
     pastelAmber = Color(0xFFFEF3C7),
     pastelRose = Color(0xFFFEE2E2),
-    pastelMint = Color(0xFFDCFCE7)
+    pastelMint = Color(0xFFD6F5E7)
 )
 
 private val DarkBentoPalette = HesabPalette(
@@ -114,6 +116,7 @@ private val DarkBentoPalette = HesabPalette(
     primaryAccent = Color(0xFF845EF7),
     secondaryAccent = Color(0xFFA78BFA),
     incomeColor = Color(0xFF34D399),
+    incomeHighlightBg = Color(0xFF153B2C),
     expenseColor = Color(0xFFFB7185),
     receivableColor = Color(0xFF2DD4BF),
     debtColor = Color(0xFFFBBF24),
@@ -122,67 +125,68 @@ private val DarkBentoPalette = HesabPalette(
     dockActivePill = Color(0xFF845EF7),
     dockActiveIcon = Color(0xFFA78BFA),
     dockInactiveIcon = Color(0xFF7E7799),
-    heroPurpleStart = Color(0xFF845EF7),
-    heroPurpleEnd = Color(0xFF4E26C8),
+    heroPurpleStart = Color(0xFF7B4DFF),
+    heroPurpleEnd = Color(0xFF481EB8),
     heroGoldStart = Color(0xFF9E77ED),
     heroGoldEnd = Color(0xFF5F33E1),
     pastelLavender = Color(0xFF261F3E),
     pastelSky = Color(0xFF17273C),
     pastelAmber = Color(0xFF2D2313),
     pastelRose = Color(0xFF321A24),
-    pastelMint = Color(0xFF122C21)
+    pastelMint = Color(0xFF132E23)
 )
 
 val LocalHesabPalette = staticCompositionLocalOf { SoftPastelPalette }
 
+// Balanced real-world mobile FinTech type scale tuned for IRANYekan on 360-420dp viewports
 private val AppTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = IranYekanFontFamily,
-        fontSize = 27.sp,
+        fontSize = 23.sp,
         fontWeight = FontWeight.ExtraBold,
-        lineHeight = 38.sp,
+        lineHeight = 31.sp,
         letterSpacing = 0.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = IranYekanFontFamily,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 32.sp,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.ExtraBold,
+        lineHeight = 25.sp,
         letterSpacing = 0.sp
     ),
     titleLarge = TextStyle(
         fontFamily = IranYekanFontFamily,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.ExtraBold,
-        lineHeight = 27.sp,
-        letterSpacing = 0.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = IranYekanFontFamily,
-        fontSize = 15.sp,
+        fontSize = 16.sp,
         fontWeight = FontWeight.Bold,
         lineHeight = 23.sp,
         letterSpacing = 0.sp
     ),
-    bodyLarge = TextStyle(
+    titleMedium = TextStyle(
         fontFamily = IranYekanFontFamily,
         fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        lineHeight = 20.sp,
+        letterSpacing = 0.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = IranYekanFontFamily,
+        fontSize = 13.5.sp,
         fontWeight = FontWeight.Medium,
-        lineHeight = 22.sp,
+        lineHeight = 20.sp,
         letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = IranYekanFontFamily,
-        fontSize = 12.5.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Normal,
-        lineHeight = 20.sp,
+        lineHeight = 18.sp,
         letterSpacing = 0.sp
     ),
     labelMedium = TextStyle(
         fontFamily = IranYekanFontFamily,
-        fontSize = 11.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
-        lineHeight = 17.sp,
+        lineHeight = 15.sp,
         letterSpacing = 0.sp
     )
 )

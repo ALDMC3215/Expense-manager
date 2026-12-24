@@ -148,11 +148,11 @@ fun SpendingOverviewCardContent(
 
         // Hollow violet ring chart matching Screen 1 Donut
         Box(
-            modifier = Modifier.size(116.dp),
+            modifier = Modifier.size(102.dp),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(106.dp)) {
-                val strokeWidth = 15.dp.toPx()
+            Canvas(modifier = Modifier.size(94.dp)) {
+                val strokeWidth = 13.dp.toPx()
                 if (topItems.isEmpty() || totalExpense <= 0L) {
                     drawArc(
                         color = palette.surfaceElevated,
@@ -180,7 +180,7 @@ fun SpendingOverviewCardContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = compactCenter,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.ExtraBold,
                     color = palette.textPrimary,
                     maxLines = 1
@@ -233,7 +233,7 @@ fun WeeklyExpenseCapsuleChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(142.dp)
+                .height(124.dp)
                 .pointerInput(dailyItems) {
                     detectTapGestures { offset ->
                         if (dailyItems.isNotEmpty()) {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
@@ -133,25 +132,18 @@ private fun HesabKetabRoot(
     }
 
     HesabKetabTheme(themeStyle = state.themeStyle) {
-        val isDark = LocalHesabPalette.current.isDark
-        DisposableEffect(isDark) {
-            activity.enableEdgeToEdge(
-                statusBarStyle = if (isDark) {
-                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                },
-                navigationBarStyle = if (isDark) {
-                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                }
-            )
-            onDispose {}
-        }
-
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             if (!state.onboardingDone) {
+                val isDark = LocalHesabPalette.current.isDark
+                DisposableEffect(isDark) {
+                    activity.enableEdgeToEdge(
+                        statusBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                        navigationBarStyle = if (isDark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                        else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    )
+                    onDispose {}
+                }
                 SplashPermissionScreen(
                     state = state,
                     onRefreshPermissions = vm::refreshPermissionStates,
@@ -159,7 +151,7 @@ private fun HesabKetabRoot(
                     onContinueToApp = vm::completeOnboarding
                 )
             } else {
-                HesabKetabMainScreen(vm = vm)
+                HesabKetabMainScreen(activity = activity, vm = vm)
             }
         }
     }
@@ -167,6 +159,7 @@ private fun HesabKetabRoot(
 
 @Composable
 private fun HesabKetabMainScreen(
+    activity: ComponentActivity,
     vm: AccountingViewModel
 ) {
     val state by vm.uiState.collectAsState()
@@ -178,6 +171,7 @@ private fun HesabKetabMainScreen(
 
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var cardsSection by rememberSaveable { mutableIntStateOf(0) } // 0 = tx, 1 = debt, 2 = receipts
+    var hideBalances by rememberSaveable { mutableStateOf(false) }
 
     var showTransactionSheet by remember { mutableStateOf(false) }
     var sheetInitialType by remember { mutableStateOf(TransactionType.EXPENSE) }
@@ -187,6 +181,24 @@ private fun HesabKetabMainScreen(
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var showSmsInbox by remember { mutableStateOf(false) }
     var previewReceipt by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    // Use light status bar icons on Purple Home Hero, and adaptive dark/light icons on other tabs
+    val useWhiteStatusBarIcons = palette.isDark || currentTab == AppTab.HOME
+    DisposableEffect(useWhiteStatusBarIcons, palette.isDark) {
+        activity.enableEdgeToEdge(
+            statusBarStyle = if (useWhiteStatusBarIcons) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            },
+            navigationBarStyle = if (palette.isDark) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            }
+        )
+        onDispose {}
+    }
 
     val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val cardsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -282,7 +294,6 @@ private fun HesabKetabMainScreen(
         ) { innerPadding ->
             val contentModifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
 
             // Direct zero-overlap tab switching with SaveableStateProvider for 120Hz responsiveness
@@ -290,17 +301,19 @@ private fun HesabKetabMainScreen(
                 when (currentTab) {
                     AppTab.HOME -> DashboardScreen(
                         state = state,
+                        hideBalances = hideBalances,
+                        onToggleHideBalances = { hideBalances = !hideBalances },
                         listState = homeListState,
                         onPreviousMonth = vm::previousMonth,
                         onNextMonth = vm::nextMonth,
                         onEditUserName = vm::setUserName,
                         onOpenSmsInbox = { showSmsInbox = true },
-                        onOpenProfile = { currentTab = AppTab.PROFILE },
-                        onOpenCards = { accId ->
-                            vm.setAccountFilter(accId)
+                        onOpenSearch = {
                             cardsSection = 0
                             currentTab = AppTab.CARDS
                         },
+                        onOpenProfile = { currentTab = AppTab.PROFILE },
+                        onSelectAccountFilter = vm::setAccountFilter,
                         onAddAccount = { showAddAccountDialog = true },
                         onOpenQuickCreate = { type, person ->
                             editingTransaction = null
@@ -313,16 +326,27 @@ private fun HesabKetabMainScreen(
                             currentTab = AppTab.CARDS
                         },
                         onOpenAnalytics = { currentTab = AppTab.ANALYTICS },
+                        onSeeAllTransactions = {
+                            cardsSection = 0
+                            currentTab = AppTab.CARDS
+                        },
+                        onEditTransaction = {
+                            editingTransaction = it
+                            sheetInitialType = it.type
+                            sheetInitialPerson = it.personName
+                            showTransactionSheet = true
+                        },
+                        onReceiptClick = { path, title -> previewReceipt = path to title },
                         onDismissLiveSms = vm::dismissLiveSmsBanner,
                         modifier = contentModifier
                     )
 
                     AppTab.CARDS -> TransactionsScreen(
                         state = state,
+                        hideBalances = hideBalances,
                         selectedSection = cardsSection,
                         onSectionChange = { cardsSection = it },
                         listState = cardsListState,
-                        onBackHome = { currentTab = AppTab.HOME },
                         onOpenProfile = { currentTab = AppTab.PROFILE },
                         onOpenSmsInbox = { showSmsInbox = true },
                         onPreviousMonth = vm::previousMonth,
@@ -357,7 +381,6 @@ private fun HesabKetabMainScreen(
                     AppTab.ANALYTICS -> AnalyticsScreen(
                         state = state,
                         listState = analyticsListState,
-                        onBackHome = { currentTab = AppTab.HOME },
                         onOpenSmsInbox = { showSmsInbox = true },
                         onOpenProfile = { currentTab = AppTab.PROFILE },
                         onPreviousMonth = vm::previousMonth,
@@ -379,7 +402,6 @@ private fun HesabKetabMainScreen(
                     AppTab.PROFILE -> AccountsSettingsScreen(
                         state = state,
                         listState = profileListState,
-                        onBackHome = { currentTab = AppTab.HOME },
                         onOpenSmsInbox = { showSmsInbox = true },
                         onEditUserName = vm::setUserName,
                         onPreviousMonth = vm::previousMonth,

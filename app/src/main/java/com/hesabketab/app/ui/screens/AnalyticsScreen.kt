@@ -14,26 +14,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Handshake
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,27 +44,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.hesabketab.app.data.model.AccountEntity
 import com.hesabketab.app.data.model.CategoryEntity
 import com.hesabketab.app.data.model.CurrencyUnit
 import com.hesabketab.app.data.model.TransactionEntity
-import com.hesabketab.app.data.model.TransactionType
 import com.hesabketab.app.ui.components.BentoCard
 import com.hesabketab.app.ui.components.HeaderNotificationAndAvatar
 import com.hesabketab.app.ui.components.IconMapper
-import com.hesabketab.app.ui.components.ReceiptImageThumbnail
 import com.hesabketab.app.ui.components.SmoothSplineChart
+import com.hesabketab.app.ui.components.TransactionRow
 import com.hesabketab.app.ui.components.WeeklyExpenseCapsuleChart
 import com.hesabketab.app.ui.theme.LocalHesabPalette
 import com.hesabketab.app.ui.viewmodel.AccountingUiState
 import com.hesabketab.app.util.Formatters
-import com.hesabketab.app.util.JalaliDate
 
 @Composable
 fun AnalyticsScreen(
     state: AccountingUiState,
     listState: LazyListState = rememberLazyListState(),
-    onBackHome: () -> Unit,
     onOpenSmsInbox: () -> Unit,
     onOpenProfile: () -> Unit,
     onPreviousMonth: () -> Unit,
@@ -84,9 +74,7 @@ fun AnalyticsScreen(
     val categoryMap = remember(state.categories) { state.categories.associateBy { it.id } }
     val accountMap = remember(state.accounts) { state.accounts.associate { it.account.id to it.account } }
 
-    // Selected category card in Categories carousel (defaults to top category if available, null = show all recent)
     var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
-
     val activeHighlightCategoryId = selectedCategoryId ?: state.expenseBreakdown.firstOrNull()?.category?.id
 
     val recentTransactions = remember(state.monthlyTransactions, selectedCategoryId) {
@@ -100,11 +88,13 @@ fun AnalyticsScreen(
 
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Clean Screen-2 Top Bar (<- Analytics | Bell + Avatar)
+        // 1. Clean 2-Item Header (Title + Notification & Avatar)
         item(key = "header", contentType = "header") {
             Row(
                 modifier = Modifier
@@ -113,21 +103,11 @@ fun AnalyticsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBackHome) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "بازگشت",
-                            tint = palette.textPrimary
-                        )
-                    }
-                    Text(
-                        text = "تحلیل و آمار",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
-                    )
-                }
+                Text(
+                    text = "تحلیل و گزارش مالی",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = palette.textPrimary
+                )
 
                 HeaderNotificationAndAvatar(
                     userName = state.userName,
@@ -144,13 +124,13 @@ fun AnalyticsScreen(
         item(key = "hero_spending", contentType = "hero_chart") {
             BentoCard(
                 containerColor = palette.surface,
-                cornerRadius = 24.dp,
+                cornerRadius = 22.dp,
                 elevatedGlow = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 16.dp)
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -185,20 +165,21 @@ fun AnalyticsScreen(
                                         .clickable(onClick = onNextMonth)
                                 )
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = Formatters.formatMoney(
                                     state.monthlyExpense,
                                     state.currencyUnit,
                                     state.usePersianDigits
                                 ),
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.displaySmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = palette.textPrimary
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
-                        // Comparison pill matching "▼ -12% vs last month"
                         val delta = state.expenseDeltaPercent
                         if (delta != null) {
                             val decreased = delta <= 0
@@ -211,7 +192,7 @@ fun AnalyticsScreen(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     color = pillBg
                                 ) {
                                     Text(
@@ -219,10 +200,10 @@ fun AnalyticsScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = pillFg,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "نسبت به ماه قبل",
                                     style = MaterialTheme.typography.labelMedium,
@@ -231,7 +212,7 @@ fun AnalyticsScreen(
                             }
                         } else {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = palette.pastelLavender
                             ) {
                                 Text(
@@ -239,13 +220,13 @@ fun AnalyticsScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.primaryAccent,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     WeeklyExpenseCapsuleChart(
                         dailyItems = state.dailySpending,
@@ -256,20 +237,19 @@ fun AnalyticsScreen(
             }
         }
 
-        // 3. "Categories" + "See All" + Horizontal Category Cards (Purple Active + Crisp White Cards)
+        // 3. Categories Carousel (104x112dp clean square tiles)
         item(key = "categories_section", contentType = "categories") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "دسته‌بندی‌ها",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Text(
@@ -280,11 +260,8 @@ fun AnalyticsScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
-                                if (selectedCategoryId != null) {
-                                    selectedCategoryId = null
-                                } else {
-                                    onSeeAllTransactions()
-                                }
+                                if (selectedCategoryId != null) selectedCategoryId = null
+                                else onSeeAllTransactions()
                             }
                             .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
@@ -296,19 +273,19 @@ fun AnalyticsScreen(
                         cornerRadius = 18.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                            .padding(horizontal = 16.dp)
                     ) {
                         Text(
                             text = "هنوز هزینه‌ای در این ماه ثبت نشده است.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary,
-                            modifier = Modifier.padding(18.dp)
+                            modifier = Modifier.padding(16.dp)
                         )
                     }
                 } else {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         itemsIndexed(
                             items = state.expenseBreakdown,
@@ -332,13 +309,13 @@ fun AnalyticsScreen(
             }
         }
 
-        // 4. "Recent Transactions" + "See All" Grouped White Card
+        // 4. Recent Transactions Grouped White Card (with BluBank clean rows & Mint income highlight)
         item(key = "recent_transactions", contentType = "recent_list") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -349,7 +326,6 @@ fun AnalyticsScreen(
                             "تراکنش‌های اخیر"
                         },
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Text(
@@ -366,33 +342,35 @@ fun AnalyticsScreen(
 
                 BentoCard(
                     containerColor = palette.surface,
-                    cornerRadius = 22.dp,
+                    cornerRadius = 20.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = 16.dp)
                 ) {
                     if (recentTransactions.isEmpty()) {
                         Text(
                             text = "تراکنشی یافت نشد",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary,
-                            modifier = Modifier.padding(20.dp)
+                            modifier = Modifier.padding(18.dp)
                         )
                     } else {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             recentTransactions.forEachIndexed { idx, tx ->
-                                AnalyticsRecentRow(
+                                TransactionRow(
                                     transaction = tx,
                                     category = tx.categoryId?.let { categoryMap[it] },
                                     account = accountMap[tx.accountId],
+                                    toAccount = tx.toAccountId?.let { accountMap[it] },
                                     currencyUnit = state.currencyUnit,
                                     persianDigits = state.usePersianDigits,
+                                    compactFlatMode = true,
                                     onClick = { onEditTransaction(tx) },
                                     onReceiptClick = onReceiptClick
                                 )
                                 if (idx < recentTransactions.lastIndex) {
                                     HorizontalDivider(
-                                        thickness = 1.dp,
+                                        thickness = 0.7.dp,
                                         color = palette.cardBorder.copy(alpha = 0.65f),
                                         modifier = Modifier.padding(horizontal = 16.dp)
                                     )
@@ -404,20 +382,19 @@ fun AnalyticsScreen(
             }
         }
 
-        // 5. 6-Month Smooth Spline Trend Card (tucked cleanly below main Analytics view)
+        // 5. 6-Month Spline Trend
         item(key = "spline_trend", contentType = "spline") {
             BentoCard(
                 containerColor = palette.surface,
-                cornerRadius = 22.dp,
+                cornerRadius = 20.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 16.dp)
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "روند ۶ ماهه دخل و خرج",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -442,7 +419,7 @@ private fun CategoryHighlightTile(
     onClick: () -> Unit
 ) {
     val palette = LocalHesabPalette.current
-    val shape = remember { RoundedCornerShape(22.dp) }
+    val shape = remember { RoundedCornerShape(18.dp) }
     val amountStr = remember(totalAmount, currencyUnit, persianDigits) {
         Formatters.formatCompactMoney(totalAmount, currencyUnit, persianDigits)
     }
@@ -450,11 +427,11 @@ private fun CategoryHighlightTile(
     Surface(
         shape = shape,
         color = if (isHighlighted) palette.primaryAccent else palette.surface,
-        shadowElevation = if (palette.isDark) 0.dp else if (isHighlighted) 6.dp else 2.dp,
+        shadowElevation = if (palette.isDark) 0.dp else if (isHighlighted) 5.dp else 1.dp,
         border = if (isHighlighted) null else BorderStroke(1.dp, palette.cardBorder),
         modifier = Modifier
-            .width(114.dp)
-            .height(128.dp)
+            .width(104.dp)
+            .height(112.dp)
             .clickable(onClick = onClick)
     ) {
         Box(
@@ -467,7 +444,7 @@ private fun CategoryHighlightTile(
                         )
                     } else Modifier
                 )
-                .padding(14.dp)
+                .padding(12.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -476,8 +453,8 @@ private fun CategoryHighlightTile(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(
                             if (isHighlighted) Color.White.copy(alpha = 0.22f)
                             else palette.pastelLavender
@@ -488,7 +465,7 @@ private fun CategoryHighlightTile(
                         imageVector = IconMapper.getIcon(category.iconName),
                         contentDescription = category.name,
                         tint = if (isHighlighted) Color.White else palette.primaryAccent,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -509,111 +486,6 @@ private fun CategoryHighlightTile(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AnalyticsRecentRow(
-    transaction: TransactionEntity,
-    category: CategoryEntity?,
-    account: AccountEntity?,
-    currencyUnit: CurrencyUnit,
-    persianDigits: Boolean,
-    onClick: () -> Unit,
-    onReceiptClick: (String, String) -> Unit
-) {
-    val palette = LocalHesabPalette.current
-    val (accent, iconVec) = when (transaction.type) {
-        TransactionType.EXPENSE -> (category?.let { Color(it.colorHex) } ?: palette.expenseColor) to
-            (category?.let { IconMapper.getIcon(it.iconName) } ?: Icons.Rounded.ArrowUpward)
-        TransactionType.INCOME -> palette.incomeColor to Icons.Rounded.ArrowDownward
-        TransactionType.RECEIVABLE -> palette.receivableColor to Icons.Rounded.Handshake
-        TransactionType.DEBT -> palette.debtColor to Icons.Rounded.Handshake
-        TransactionType.TRANSFER -> palette.transferColor to Icons.Rounded.SwapHoriz
-    }
-
-    val signed = if (transaction.type == TransactionType.EXPENSE) -transaction.amount else transaction.amount
-    val titleText = transaction.title.ifBlank { category?.name ?: transaction.type.labelFa }
-    val subText = when (transaction.type) {
-        TransactionType.RECEIVABLE, TransactionType.DEBT -> transaction.personName.ifBlank { transaction.type.labelFa }
-        else -> category?.name ?: account?.name ?: transaction.type.labelFa
-    }
-    val dateShort = remember(transaction.timestamp, persianDigits) {
-        val d = JalaliDate.fromEpochMillis(transaction.timestamp)
-        val raw = "${d.day} ${d.monthName()}"
-        if (persianDigits) Formatters.toPersianDigits(raw) else raw
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(accent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = iconVec,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = titleText,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subText,
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        if (!transaction.receiptImagePath.isNullOrBlank()) {
-            ReceiptImageThumbnail(
-                imagePath = transaction.receiptImagePath,
-                size = 32.dp,
-                onClick = { onReceiptClick(transaction.receiptImagePath, titleText) }
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = Formatters.formatMoney(
-                    signed,
-                    currencyUnit,
-                    persianDigits,
-                    showSign = transaction.type == TransactionType.EXPENSE || transaction.type == TransactionType.INCOME
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (transaction.type == TransactionType.INCOME) palette.incomeColor else palette.textPrimary,
-                maxLines = 1
-            )
-            Text(
-                text = dateShort,
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.textSecondary
-            )
         }
     }
 }

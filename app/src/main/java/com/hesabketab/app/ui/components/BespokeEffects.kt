@@ -151,13 +151,14 @@ fun BankAccountHeroCard(
     balanceToman: Long,
     currencyUnit: CurrencyUnit,
     persianDigits: Boolean,
+    hideBalance: Boolean = false,
     isSelected: Boolean = false,
     variantIndex: Int = 0,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val shape = remember { RoundedCornerShape(22.dp) }
+    val shape = remember { RoundedCornerShape(20.dp) }
     val maskedLast4 = remember(cardLast4, persianDigits) {
         val raw = cardLast4.trim()
         if (raw.isEmpty()) "" else {
@@ -165,8 +166,9 @@ fun BankAccountHeroCard(
             "•••• $digits"
         }
     }
-    val balanceText = remember(balanceToman, currencyUnit, persianDigits) {
-        Formatters.formatMoney(balanceToman, currencyUnit, persianDigits)
+    val balanceText = remember(balanceToman, currencyUnit, persianDigits, hideBalance) {
+        if (hideBalance) "•••••• ${currencyUnit.labelFa}"
+        else Formatters.formatMoney(balanceToman, currencyUnit, persianDigits)
     }
 
     val startCol = when (variantIndex % 3) {
@@ -182,11 +184,11 @@ fun BankAccountHeroCard(
 
     Surface(
         shape = shape,
-        shadowElevation = if (palette.isDark) 0.dp else 6.dp,
+        shadowElevation = if (palette.isDark) 0.dp else 5.dp,
         border = if (isSelected) BorderStroke(2.dp, Color.White) else null,
         modifier = modifier
-            .width(248.dp)
-            .height(132.dp)
+            .width(228.dp)
+            .height(116.dp)
             .clickable(onClick = onClick)
     ) {
         Box(
@@ -199,7 +201,7 @@ fun BankAccountHeroCard(
                         end = Offset(size.width, size.height)
                     )
                     val glowCircle = Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
+                        colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
                         center = Offset(size.width * 0.65f, size.height * 0.25f),
                         radius = size.width * 0.55f
                     )
@@ -223,7 +225,7 @@ fun BankAccountHeroCard(
                         drawPath(path = wavePath, color = Color.White.copy(alpha = 0.11f))
                     }
                 }
-                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -234,7 +236,7 @@ fun BankAccountHeroCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
@@ -248,13 +250,13 @@ fun BankAccountHeroCard(
                     if (maskedLast4.isNotEmpty()) {
                         Text(
                             text = maskedLast4,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.86f),
                             maxLines = 1
                         )
                     }
                 }
-                ContactlessSymbol(modifier = Modifier.size(20.dp))
+                ContactlessSymbol(modifier = Modifier.size(18.dp))
             }
 
             Column(modifier = Modifier.align(Alignment.BottomStart)) {
@@ -342,6 +344,25 @@ fun StripedGradientProgressBar(
 }
 
 @Composable
+fun SheetDragHandle(modifier: Modifier = Modifier) {
+    val palette = LocalHesabPalette.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp, bottom = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(38.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(palette.textSecondary.copy(alpha = 0.25f))
+        )
+    }
+}
+
+@Composable
 fun HeaderNotificationAndAvatar(
     userName: String,
     unimportedSmsCount: Int,
@@ -352,15 +373,15 @@ fun HeaderNotificationAndAvatar(
 ) {
     val palette = LocalHesabPalette.current
     val bellColor = if (useLightContent) Color.White else palette.textPrimary
-    val bellBg = if (useLightContent) Color.White.copy(alpha = 0.18f) else palette.surfaceElevated
+    val bellBg = if (useLightContent) Color.White.copy(alpha = 0.16f) else palette.surfaceElevated
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .background(bellBg)
                 .clickable(onClick = onOpenSmsInbox),
@@ -370,14 +391,14 @@ fun HeaderNotificationAndAvatar(
                 imageVector = Icons.Rounded.NotificationsNone,
                 contentDescription = "پیامک‌ها و اعلان‌های بانکی",
                 tint = bellColor,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(19.dp)
             )
             if (unimportedSmsCount > 0) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(5.dp)
-                        .size(8.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(palette.expenseColor)
                 )
@@ -386,9 +407,9 @@ fun HeaderNotificationAndAvatar(
 
         PersonMonogramAvatar(
             name = userName,
-            size = 38.dp,
+            size = 34.dp,
             isPrimaryStyle = true,
-            borderColor = if (useLightContent) Color.White else palette.primaryAccent.copy(alpha = 0.45f),
+            borderColor = if (useLightContent) Color.White.copy(alpha = 0.85f) else palette.primaryAccent.copy(alpha = 0.40f),
             onClick = onAvatarClick
         )
     }
@@ -446,7 +467,7 @@ fun PersonMonogramAvatar(
 }
 
 /**
- * Curved organic purple wave top header matching Screen 3 ("Send Money").
+ * Compact curved organic purple wave top header matching Screen 3 ("Send Money").
  */
 @Composable
 fun PurpleWaveHeader(
@@ -464,7 +485,7 @@ fun PurpleWaveHeader(
             .fillMaxWidth()
             .drawWithCache {
                 val baseBrush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF7E52FF), Color(0xFF5324D4)),
+                    colors = listOf(Color(0xFF794AF8), Color(0xFF4F22CE)),
                     start = Offset(0f, 0f),
                     end = Offset(size.width, size.height)
                 )
@@ -482,44 +503,50 @@ fun PurpleWaveHeader(
                 val bottomClip = Path().apply {
                     moveTo(0f, 0f)
                     lineTo(size.width, 0f)
-                    lineTo(size.width, size.height - 22.dp.toPx())
+                    lineTo(size.width, size.height - 16.dp.toPx())
                     cubicTo(
-                        size.width * 0.68f, size.height + 10.dp.toPx(),
-                        size.width * 0.32f, size.height - 34.dp.toPx(),
-                        0f, size.height - 8.dp.toPx()
+                        size.width * 0.68f, size.height + 8.dp.toPx(),
+                        size.width * 0.32f, size.height - 26.dp.toPx(),
+                        0f, size.height - 6.dp.toPx()
                     )
                     close()
                 }
                 onDrawBehind {
                     clipPath(bottomClip) {
                         drawRect(brush = baseBrush)
-                        drawPath(path = accentWave, color = Color(0xFF4519B8).copy(alpha = 0.48f))
+                        drawPath(path = accentWave, color = Color(0xFF4519B8).copy(alpha = 0.45f))
                     }
                 }
             }
             .statusBarsPadding()
-            .padding(horizontal = 16.dp)
-            .padding(top = 10.dp, bottom = 30.dp)
+            .padding(horizontal = 12.dp)
+            .padding(top = 6.dp, bottom = 20.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "بازگشت",
-                        tint = Color.White
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             HeaderNotificationAndAvatar(
@@ -541,7 +568,7 @@ data class DockNavItem(
 )
 
 /**
- * Clean 4-tab FinTech Bottom Navigation Bar matching the mockup.
+ * Compact BluBank-proportioned 4-tab FinTech Bottom Navigation Bar.
  */
 @Composable
 fun FloatingPillBottomDock(
@@ -551,21 +578,21 @@ fun FloatingPillBottomDock(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val activeBgShape = remember { RoundedCornerShape(12.dp) }
+    val activeBgShape = remember { RoundedCornerShape(10.dp) }
 
     Surface(
         color = palette.dockBackground,
-        shadowElevation = if (palette.isDark) 0.dp else 10.dp,
+        shadowElevation = if (palette.isDark) 0.dp else 8.dp,
         tonalElevation = 0.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column {
-            HorizontalDivider(thickness = 1.dp, color = palette.cardBorder)
+            HorizontalDivider(thickness = 0.8.dp, color = palette.cardBorder)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
@@ -574,28 +601,28 @@ fun FloatingPillBottomDock(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onSelect(item.id) }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 42.dp, height = 30.dp)
+                                .size(width = 38.dp, height = 26.dp)
                                 .clip(activeBgShape)
                                 .background(
-                                    if (selected) palette.dockActivePill else Color.Transparent
+                                    if (selected) palette.dockActivePill.copy(alpha = 0.14f) else Color.Transparent
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = item.label,
-                                tint = if (selected) Color.White else palette.dockInactiveIcon,
+                                tint = if (selected) palette.dockActiveIcon else palette.dockInactiveIcon,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelMedium,

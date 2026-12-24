@@ -256,15 +256,15 @@ fun AddEditTransactionSheet(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Transaction Mode Selector Pills
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     TransactionType.entries.forEach { item ->
                         val active = type == item
@@ -284,14 +284,14 @@ fun AddEditTransactionSheet(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (active) Color.White else palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                             )
                         }
                     }
                 }
 
                 // "From Account" Card with Dropdown Selector
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
                         text = if (type == TransactionType.INCOME) "واریز به حساب" else "از حساب / کارت",
                         style = MaterialTheme.typography.titleMedium,
@@ -302,20 +302,20 @@ fun AddEditTransactionSheet(
                     Box {
                         BentoCard(
                             containerColor = palette.surface,
-                            cornerRadius = 18.dp,
+                            cornerRadius = 16.dp,
                             onClick = { showAccountDropdown = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(palette.pastelLavender),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -323,10 +323,10 @@ fun AddEditTransactionSheet(
                                         imageVector = Icons.Rounded.CreditCard,
                                         contentDescription = null,
                                         tint = palette.primaryAccent,
-                                        modifier = Modifier.size(21.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     val last4 = activeAccount?.account?.cardLast4?.trim().orEmpty()
                                     val masked = if (last4.isNotEmpty()) {
@@ -474,14 +474,14 @@ fun AddEditTransactionSheet(
 
                     BentoCard(
                         containerColor = palette.surface,
-                        cornerRadius = 22.dp,
+                        cornerRadius = 18.dp,
                         elevatedGlow = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
@@ -498,8 +498,6 @@ fun AddEditTransactionSheet(
                                     .clickable { showNumpad = !showNumpad }
                                     .padding(horizontal = 8.dp, vertical = 2.dp)
                             )
-
-                            Spacer(modifier = Modifier.height(6.dp))
 
                             val sliderMax = 2_000_000f
                             val sliderVal = amountInToman.toFloat().coerceIn(0f, sliderMax)
@@ -518,18 +516,18 @@ fun AddEditTransactionSheet(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 presetAmountsToman.forEach { (presetToman, label) ->
                                     val active = amountInToman == presetToman
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(10.dp),
                                         color = if (active) palette.primaryAccent else palette.pastelLavender,
                                         modifier = Modifier.clickable {
                                             amountText = (presetToman * currencyUnit.multiplier).toString()
@@ -540,7 +538,7 @@ fun AddEditTransactionSheet(
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = if (active) Color.White else palette.textPrimary,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                         )
                                     }
                                 }
@@ -889,7 +887,7 @@ fun AddEditTransactionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(palette.background)
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 val ctaBrush = remember(isValid) {
                     if (isValid) {
@@ -901,7 +899,7 @@ fun AddEditTransactionSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(50.dp)
                         .clip(CircleShape)
                         .background(ctaBrush)
                         .clickable(enabled = isValid) {

@@ -1,7 +1,8 @@
 package com.hesabketab.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -52,6 +54,7 @@ fun TransactionRow(
     toAccount: AccountEntity?,
     currencyUnit: CurrencyUnit,
     persianDigits: Boolean,
+    compactFlatMode: Boolean = false,
     onClick: () -> Unit,
     onReceiptClick: ((String, String) -> Unit)? = null,
     onQuickSettle: (() -> Unit)? = null,
@@ -59,27 +62,25 @@ fun TransactionRow(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHesabPalette.current
-    val rowShape = remember { RoundedCornerShape(20.dp) }
-    val iconShape = remember { RoundedCornerShape(14.dp) }
+    val rowShape = remember { RoundedCornerShape(18.dp) }
 
-    val (accentColor, iconVector) = when (transaction.type) {
+    val (accentColor, iconBgColor, iconVector) = when (transaction.type) {
         TransactionType.EXPENSE -> {
-            val c = category?.let { Color(it.colorHex) } ?: palette.expenseColor
+            val c = category?.let { Color(it.colorHex) } ?: palette.textSecondary
             val ic = category?.let { IconMapper.getIcon(it.iconName) } ?: Icons.Rounded.ArrowUpward
-            c to ic
+            Triple(c, palette.surfaceElevated, ic)
         }
         TransactionType.INCOME -> {
-            val c = category?.let { Color(it.colorHex) } ?: palette.incomeColor
             val ic = category?.let { IconMapper.getIcon(it.iconName) } ?: Icons.Rounded.ArrowDownward
-            c to ic
+            Triple(palette.incomeColor, palette.pastelMint, ic)
         }
-        TransactionType.RECEIVABLE -> palette.receivableColor to Icons.Rounded.Handshake
-        TransactionType.DEBT -> palette.debtColor to Icons.Rounded.Handshake
-        TransactionType.TRANSFER -> palette.transferColor to Icons.Rounded.SwapHoriz
+        TransactionType.RECEIVABLE -> Triple(palette.receivableColor, palette.pastelSky, Icons.Rounded.Handshake)
+        TransactionType.DEBT -> Triple(palette.debtColor, palette.pastelAmber, Icons.Rounded.Handshake)
+        TransactionType.TRANSFER -> Triple(palette.transferColor, palette.pastelLavender, Icons.Rounded.SwapHoriz)
     }
 
     val amountColor = when (transaction.type) {
-        TransactionType.EXPENSE -> palette.expenseColor
+        TransactionType.EXPENSE -> palette.textPrimary
         TransactionType.INCOME -> palette.incomeColor
         TransactionType.RECEIVABLE -> if (transaction.isSettled) palette.textSecondary else palette.receivableColor
         TransactionType.DEBT -> if (transaction.isSettled) palette.textSecondary else palette.debtColor
@@ -88,7 +89,6 @@ fun TransactionRow(
 
     val signedAmount = when (transaction.type) {
         TransactionType.EXPENSE -> -transaction.amount
-        TransactionType.INCOME -> transaction.amount
         else -> transaction.amount
     }
 
@@ -109,190 +109,216 @@ fun TransactionRow(
         TransactionType.TRANSFER -> {
             val fromName = account?.name ?: "مبدا"
             val toName = toAccount?.name ?: "مقصد"
-            "$fromName ⬅ $toName"
+            "$fromName ⬅ $toName • $dateStr"
         }
         TransactionType.RECEIVABLE, TransactionType.DEBT -> {
-            transaction.personName.ifBlank { "بدون نام" }
+            val p = transaction.personName.ifBlank { "بدون نام" }
+            "$p • $dateStr"
         }
         else -> {
             val catName = category?.name ?: transaction.type.labelFa
             val accName = account?.name ?: ""
-            if (accName.isNotEmpty()) "$catName • $accName" else catName
+            if (accName.isNotEmpty()) "$catName • $dateStr" else dateStr
         }
     }
 
-    Surface(
-        shape = rowShape,
-        color = palette.surface,
-        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
-        tonalElevation = 0.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, palette.cardBorder),
-        modifier = modifier.fillMaxWidth()
-    ) {
+    val rowBody: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .bounceClick(0.97f, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .clickable(onClick = onClick)
+                .padding(
+                    horizontal = if (compactFlatMode) 16.dp else 14.dp,
+                    vertical = if (compactFlatMode) 11.dp else 11.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(iconShape)
-                .background(accentColor.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = iconVector,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(21.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(11.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(iconBgColor),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = mainTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                Icon(
+                    imageVector = iconVector,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(19.dp)
                 )
-                if (transaction.type == TransactionType.RECEIVABLE || transaction.type == TransactionType.DEBT) {
-                    val settled = transaction.isSettled
-                    val tagColor = if (settled) palette.incomeColor else accentColor
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = tagColor.copy(alpha = 0.16f)
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = mainTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (transaction.type == TransactionType.RECEIVABLE || transaction.type == TransactionType.DEBT) {
+                        val settled = transaction.isSettled
+                        val tagColor = if (settled) palette.incomeColor else accentColor
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = tagColor.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = if (settled) "تسویه‌شده" else transaction.type.labelFa,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = tagColor,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    } else if (!transaction.bankName.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = palette.pastelLavender
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sms,
+                                    contentDescription = null,
+                                    tint = palette.primaryAccent,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = transaction.bankName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.primaryAccent,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!transaction.receiptImagePath.isNullOrBlank() && onReceiptClick != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                ReceiptImageThumbnail(
+                    imagePath = transaction.receiptImagePath,
+                    size = 34.dp,
+                    onClick = { onReceiptClick(transaction.receiptImagePath, mainTitle) }
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column(horizontalAlignment = Alignment.End) {
+                val moneyText = Formatters.formatMoney(
+                    amountInToman = signedAmount,
+                    unit = currencyUnit,
+                    usePersianDigits = persianDigits,
+                    showSign = false
+                )
+
+                // BluBank-inspired Mint Green highlight pill behind incoming deposits
+                if (transaction.type == TransactionType.INCOME) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.incomeHighlightBg)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (settled) "تسویه‌شده" else transaction.type.labelFa,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = tagColor,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            text = moneyText,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.incomeColor,
+                            maxLines = 1
                         )
                     }
-                } else if (!transaction.bankName.isNullOrBlank()) {
+                } else {
+                    Text(
+                        text = moneyText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = amountColor,
+                        maxLines = 1
+                    )
+                }
+
+                if (onQuickSettle != null && !transaction.isSettled &&
+                    (transaction.type == TransactionType.RECEIVABLE || transaction.type == TransactionType.DEBT)
+                ) {
+                    Spacer(modifier = Modifier.height(3.dp))
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = palette.pastelSky
+                        color = palette.incomeColor.copy(alpha = 0.14f),
+                        modifier = Modifier.clickable(onClick = onQuickSettle)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Sms,
+                                imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
-                                tint = palette.transferColor,
-                                modifier = Modifier.size(11.dp)
+                                tint = palette.incomeColor,
+                                modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(3.dp))
                             Text(
-                                text = transaction.bankName,
+                                text = "تسویه",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = palette.transferColor,
-                                maxLines = 1
+                                color = palette.incomeColor,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
 
-        if (!transaction.receiptImagePath.isNullOrBlank() && onReceiptClick != null) {
-            Spacer(modifier = Modifier.width(8.dp))
-            ReceiptImageThumbnail(
-                imagePath = transaction.receiptImagePath,
-                size = 38.dp,
-                onClick = { onReceiptClick(transaction.receiptImagePath, mainTitle) }
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = Formatters.formatMoney(
-                    amountInToman = signedAmount,
-                    unit = currencyUnit,
-                    usePersianDigits = persianDigits,
-                    showSign = transaction.type == TransactionType.EXPENSE || transaction.type == TransactionType.INCOME
-                ),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = amountColor,
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            if (onQuickSettle != null && !transaction.isSettled &&
-                (transaction.type == TransactionType.RECEIVABLE || transaction.type == TransactionType.DEBT)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = palette.incomeColor.copy(alpha = 0.16f),
-                    modifier = Modifier.bounceClick(0.92f, onClick = onQuickSettle)
+            if (onDelete != null) {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(28.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = palette.incomeColor,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "تسویه",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.incomeColor,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "حذف",
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
-            } else {
-                Text(
-                    text = dateStr,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary,
-                    maxLines = 1
-                )
             }
         }
+    }
 
-        if (onDelete != null) {
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "حذف",
-                    tint = palette.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
+    if (compactFlatMode) {
+        rowBody()
+    } else {
+        Surface(
+            shape = rowShape,
+            color = palette.surface,
+            shadowElevation = if (palette.isDark) 0.dp else 1.dp,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, palette.cardBorder),
+            modifier = modifier.fillMaxWidth()
+        ) {
+            rowBody()
         }
     }
 }
